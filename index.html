@@ -7,19 +7,24 @@
     <meta name="theme-color" content="#101522">
     <title>Kenneth Sánchez | Software Development Engineer</title>
     <link rel="stylesheet" href="vendor/xterm/xterm.css">
-    <link rel="stylesheet" href="style.css?v=shore-5">
+    <link rel="stylesheet" href="style.css?v=scroll-3">
+    <link rel="stylesheet" href="resume.css?v=paper-1">
 </head>
 <body>
     <a class="skip-link" href="#main">Skip to content</a>
     <div class="shore" aria-hidden="true"><canvas id="shoreline"></canvas></div>
     <header class="site-header wrap">
-        <a class="wordmark" href="#"><span>KS</span> Kenneth Sánchez</a>
+        <div class="identity-tools"><a class="wordmark" href="#home"><span>KS</span> Kenneth Sánchez</a><label class="theme-picker"><i aria-hidden="true"></i><select id="palette" aria-label="Color theme"><option value="graphite">Graphite</option><option value="lavender">Lavender</option><option value="amber">Amber</option><option value="moonlight" selected>Moonlight</option></select></label></div>
         <nav aria-label="Main navigation">
+            <a href="#home">Home</a>
+            <a href="#explore" data-goatcounter-click="career-world-open" data-goatcounter-title="Open career world">Explore</a>
+            <a href="#resume">Résumé</a>
             <a href="https://github.com/kensave/">GitHub</a>
             <a href="https://www.linkedin.com/in/kenneth-sanchez-0b894b42">LinkedIn</a>
         </nav>
     </header>
     <main id="main" class="wrap">
+        <div id="home-view">
         <div class="desktop">
         <section class="hero" aria-labelledby="intro">
             <div>
@@ -34,7 +39,6 @@
             </div>
         </section>
         <div class="commands" aria-label="Terminal controls">
-            <label class="palette-label">Palette <select id="palette"><option value="graphite">Graphite</option><option value="lavender">Lavender</option><option value="amber">Amber</option><option value="moonlight" selected>Moonlight</option></select></label>
             <button type="button" data-command="work">work</button>
             <button type="button" data-command="projects">projects</button>
             <button type="button" data-command="waves">waves</button>
@@ -46,7 +50,7 @@
         <section class="section" id="work" aria-labelledby="work-title">
             <h2 id="work-title">Selected work</h2>
             <div class="work-list">
-                <article><p class="eyebrow">Kiro CLI</p><div><h3>Developer tools for Kiro CLI</h3><p>I created Knowledge, Code Intelligence, the /goal feature, the Twinki terminal rendering engine, and the /workflows experience.</p><a href="https://kensave.github.io/world.html#agents">Explore the Kiro chapter</a></div></article>
+                <article><p class="eyebrow">Kiro CLI</p><div><h3>Developer tools for Kiro CLI</h3><p>I created Knowledge, Code Intelligence, the /goal feature, the Twinki terminal rendering engine, and the /workflows experience.</p></div></article>
                 <article>
                     <p class="eyebrow">Amazon Q Developer CLI</p>
                     <div>
@@ -87,7 +91,7 @@
         <section class="section" id="experience" aria-labelledby="experience-title">
             <h2 id="experience-title">Experience</h2>
             <dl class="timeline">
-                <div><dt>Amazon Web Services</dt><dd>Senior Software Engineer · Kiro CLI (since July 2026), previously SDE II</dd><dd>2023–present</dd></div>
+                <div><dt>Amazon Web Services</dt><dd>Senior Software Engineer · Kiro CLI (promoted to Senior in July 2026)</dd><dd>2023–present</dd></div>
                 <div><dt>Amazon</dt><dd>Software Development Engineer II · Alexa Shopping</dd><dd>2022–2023</dd></div>
                 <div><dt>Microsoft</dt><dd>Software Engineer II · Edge</dd><dd>2021–2022</dd></div>
                 <div><dt>Amazon</dt><dd>Software Development Engineer II · Seller Services</dd><dd>2019–2021</dd></div>
@@ -96,9 +100,14 @@
         </section>
 
         </details>
+        </div>
+        <section id="resume-view" class="resume-wrap" aria-label="Résumé" hidden><div class="cv-actions"><a href="assets/kenneth-sanchez-resume.pdf" download data-goatcounter-click="cv-download" data-goatcounter-title="CV PDF download">Download PDF</a><button id="print-cv" type="button">Print</button></div><article class="resume"><header class="resume-header"><div><h1>Kenneth Sánchez</h1><p class="role">Senior Software Engineer · Kiro CLI, Amazon Web Services</p><p class="focus">Developer tools · Agent infrastructure · Distributed systems</p></div><address class="resume-contact" style="font-style:normal">Bellevue, Washington<a href="mailto:kensave@hotmail.com">kensave@hotmail.com</a><div><a href="https://github.com/kensave">GitHub</a><a href="https://www.linkedin.com/in/kenneth-sanchez-0b894b42">LinkedIn</a></div></address></header><p class="resume-summary">Software engineer with 14+ years of experience building developer tools and cloud systems at Amazon, Microsoft, and Mobilize.Net. My work helps coding agents understand code, retrieve knowledge, and interact with developers. I build across terminal rendering, language-server integration, semantic search, experimentation, and serverless infrastructure.</p><div class="resume-grid"><section aria-labelledby="cv-experience-title"><h2 id="cv-experience-title">Experience</h2><article class="position"><h3>Amazon Web Services · Kiro CLI</h3><p>Senior Software Engineer</p><p class="dates">September 2023–present · Promoted to Senior in July 2026</p><ul><li>Created Twinki, a flicker-free terminal rendering engine with native full-screen mode, and integrated Kiro Workflows into Kiro.</li><li>Built /goal, sub-agent monitoring, /knowledge, and Code Intelligence for Kiro CLI.</li><li>Built local semantic search and persistent indexing. Integrated language servers for symbols, definitions, references, and diagnostics, alongside AST manipulation.</li><li>Improved CLI startup, rendering performance, memory use, and distribution size.</li><li>Built serverless subscription workflows, including usage APIs, metering, and activation signals.</li><li>Built an A/B-testing framework using consistent hashing without shared node state. Co-inventor of <a href="https://patents.justia.com/patent/12764034">U.S. Patent 12,764,034</a>, granted October 13, 2026.</li></ul></article><article class="position"><h3>Amazon · Alexa Shopping</h3><p>Software Development Engineer II</p><p class="dates">August 2022–September 2023</p></article><article class="position"><h3>Microsoft · Edge Browser</h3><p>Software Engineer II</p><p class="dates">December 2021–August 2022</p><ul><li>Reduced enterprise search result load time from approximately one minute to three seconds.</li></ul></article><article class="position"><h3>Amazon · Seller Services</h3><p>Software Development Engineer II</p><p class="dates">February 2019–December 2021</p><ul><li>Built scalable seller solutions and serverless micro-frontends using AWS Lambda and CloudFront.</li></ul></article><article class="position"><h3>Mobilize.Net</h3><p>Senior Software Engineer</p><p class="dates">April 2012–February 2019</p><ul><li>Built automated code analysis and migration tools. Led desktop-to-web migration projects involving VB6 and C# WinForms applications.</li></ul></article></section><aside class="sidebar"><section><h2>Engineering focus</h2><p><strong>Languages</strong>Rust, TypeScript / TSX, JavaScript, C#, C++, Java</p><p><strong>Agent & developer tools</strong>MCP, language servers, AST manipulation, semantic search, retrieval, indexing, agent orchestration, terminal rendering</p><p><strong>Cloud & systems</strong>AWS Lambda, CloudFront, ECS, distributed systems, serverless workflows, APIs, metering, experimentation</p><p><strong>Interfaces</strong>React, terminal interfaces, developer experience</p></section><section><h2>Granted U.S. patent</h2><p><strong><a href="https://patents.justia.com/patent/12764034">U.S. Patent 12,764,034 ↗</a></strong>Secure multi-model hosting and experimentation in a cloud provider network.<br>Co-inventor · Granted October 13, 2026.</p></section><section><h2>Open source</h2><p><strong><a href="https://github.com/kensave/roberto-mcp">RobertoMCP ↗</a></strong>Language-agnostic code analysis MCP server.</p><p><strong><a href="https://github.com/kensave/agent-memory-rs">agent-memory-rs ↗</a></strong>Agent memory in Rust.</p></section><section><h2>Education</h2><p><strong>Universidad de Costa Rica</strong>Computer Engineering<br>2008–2011</p></section><section><h2>Portfolio</h2><p><a href="#home">kensave.github.io</a></p><p class="note">Selected work, a career timeline, and an interactive 3D career world.</p></section></aside></div><footer class="resume-footer"><span>Kenneth Sánchez · Senior Software Engineer</span><a href="#home">kensave.github.io</a></footer></article></section>
+        <section id="explore-view" aria-label="Interactive career map" hidden></section>
     </main>
+    <script type="module" src="viewer.js?v=explore-3"></script>
+    <script type="module" src="analytics.js"></script>
     <script type="module" src="waves.js?v=5"></script>
     <script src="vendor/xterm/xterm.js"></script>
-    <script type="module" src="script.js?v=6"></script>
+    <script type="module" src="script.js?v=status-2"></script>
 </body>
 </html>

@@ -1,3 +1,4 @@
+import { smoothCheckpointFlag as flag } from './flag-history.js?v=edge-3';
 import { palette } from './palette.js';
 // Terminal controls are produced here. Command input and model output stay text.
 const esc = '\x1b';
@@ -39,72 +40,46 @@ function markdown(text) {
     }).join('\n');
 }
 
-// Integrate unit-length tangents along the cloth. Each fold consumes fabric
-// in depth, so the projected fly edge contracts without stretching the flag.
-function flag(time) {
-    const bits = [[1, 8], [2, 16], [4, 32], [64, 128]];
-    const blue = [54, 101, 206], white = [244, 244, 248], red = [222, 45, 70];
-    const stripes = [blue, white, red, red, white, blue];
-    const columns = [];
-    const step = 0.25;
-    let x = 0, z = 0;
-    for (let length = 0; length < 40; length += step) {
-        const u = (length + step / 2) / 40;
-        const gust = 0.78 + 0.15 * Math.sin(time * 0.67);
-        const phase = 8 * u - 3 * time;
-        const angle = u ** 0.65 * gust * (Math.sin(phase) + 0.34 * Math.sin(2 * phase + u));
-        const nextX = x + step * Math.cos(angle);
-        const nextZ = z + step * Math.sin(angle);
-        const pixel = columns.length;
-        if (pixel + 0.5 <= nextX) {
-            const depth = z + (nextZ - z) * (pixel + 0.5 - x) / (nextX - x);
-            const light = 0.60 + 0.40 * Math.max(0, Math.cos(angle + 0.65));
-            columns.push({ top: 3 + 0.56 * depth + u * u * (1.7 + Math.sin(phase)), light });
-        }
-        x = nextX;
-        z = nextZ;
-    }
-    return Array.from({ length: 8 }, (_, row) => {
-        let line = '';
-        for (let col = 0; col < 21; col++) {
-            let mask = 0, light = 0, count = 0;
-            const votes = new Map();
-            for (let dx = 0; dx < 2; dx++) {
-                const slice = columns[col * 2 + dx];
-                if (!slice) continue;
-                for (let dy = 0; dy < 4; dy++) {
-                    const band = Math.floor((row * 4 + dy + 0.5 - slice.top) / 4);
-                    if (band < 0 || band >= stripes.length) continue;
-                    mask |= bits[dy][dx];
-                    const color = stripes[band];
-                    votes.set(color, (votes.get(color) || 0) + 1);
-                    light += slice.light;
-                    count++;
-                }
-            }
-            if (!count) { line += ' '; continue; }
-            // A terminal cell has one foreground color. Use its dominant stripe.
-            const [color] = [...votes].sort((a, b) => b[1] - a[1])[0];
-            const rgb = color.map(channel => Math.round(channel * light / count)).join(';');
-            line += paint('38;2;' + rgb, String.fromCharCode(0x2800 + mask));
-        }
-        return line;
-    });
-}
-
 function terminalTheme() {
-    const [background, , , accent, foreground, muted] = palette();
-    return { background, foreground, cyan: accent, brightCyan: accent, cursor: accent, yellow: foreground, brightBlack: muted, blue: palette()[2] };
+    const [background, surface, , accent, foreground, muted] = palette();
+    return { background, foreground, black: surface, green: '#78cf98', cyan: accent, brightCyan: accent, cursor: accent, yellow: foreground, brightBlack: muted, blue: palette()[2] };
 }
 
 export function createScreen(host, dispatch, names, interrupt) {
-    const term = new window.Terminal({
+    const settings = {
+        linkHandler: { activate(event, uri) {
+            const url = new URL(uri, location.href);
+            if (!['http:', 'https:'].includes(url.protocol)) return;
+            if (!event.metaKey && !event.ctrlKey && !window.dispatchEvent(new CustomEvent('portfolio-open', { detail: url.href, cancelable: true }))) return;
+            window.open(url.href, '_blank', 'noopener,noreferrer');
+        } },
         cols: 80, rows: 24, fontSize: 13, fontFamily: 'Menlo, Consolas, monospace',
         convertEol: true, cursorBlink: true, screenReaderMode: true,
         theme: terminalTheme()
+    };
+    const stage = document.createElement('div');
+    stage.className = 'cli-stage';
+    const transcript = document.createElement('div');
+    transcript.className = 'cli-transcript';
+    const controls = document.createElement('div');
+    controls.className = 'cli-controls';
+    stage.append(transcript, controls);
+    host.append(stage);
+
+    // xterm virtualizes the transcript and reflows wrapped lines on resize.
+    // A separate input surface keeps the prompt independent of its viewport.
+    const output = new window.Terminal({ ...settings, rows: 21, scrollback: 5000, disableStdin: true });
+    const term = new window.Terminal({ ...settings, scrollback: 0 });
+    output.open(transcript);
+    output.textarea.tabIndex = -1;
+    output.textarea.setAttribute('aria-label', 'Terminal output');
+    term.open(controls);
+    transcript.addEventListener('click', () => {
+        if (!output.hasSelection()) term.focus();
     });
-    term.open(host);
-    window.addEventListener('palettechange', () => { term.options.theme = terminalTheme(); });
+    window.addEventListener('palettechange', () => {
+        term.options.theme = output.options.theme = terminalTheme();
+    });
     term.textarea.setAttribute('aria-label', 'Kenneth CLI command');
     const motion = matchMedia('(prefers-reduced-motion: reduce)');
     const at = (row, col = 1) => esc + '[' + row + ';' + col + 'H';
@@ -113,9 +88,6 @@ export function createScreen(host, dispatch, names, interrupt) {
     let historyIndex = 0, draft = '', value = [], cursor = 0;
     let state = 'Ready', welcome = true, frame = 0;
     let generation = 0, queue = Promise.resolve(), pendingWrites = 0;
-    const log = [];
-    // Rows 1–21 scroll independently. DEC save/restore protects the output
-    // cursor while rendering the fixed status and the editable command line.
     const menu = document.createElement('div');
     menu.className = 'slash-menu';
     menu.id = 'slash-menu';
@@ -127,6 +99,23 @@ export function createScreen(host, dispatch, names, interrupt) {
     term.textarea.setAttribute('aria-controls', menu.id);
     term.textarea.setAttribute('aria-autocomplete', 'list');
     let selected = 0, dismissed = false, lastList = '', menuOpen = false, menuTop = 0;
+    let dividerCache = '', badgeStart = 0, badgeEnd = 0;
+    function updateDivider() {
+        const { baseY, viewportY } = output.buffer.active;
+        const count = menuOpen ? 0 : baseY - viewportY;
+        const label = count ? ' ↓ ' + count + (count === 1 ? ' line' : ' lines') +
+            (term.cols < 22 ? ' ' : ' below ') : '';
+        const left = Math.floor((term.cols - label.length) / 2);
+        badgeStart = left;
+        badgeEnd = left + label.length;
+        const line = paint('34', '─'.repeat(left)) + (label ? paint('90', label) : '') +
+            paint('34', '─'.repeat(term.cols - badgeEnd));
+        if (line === dividerCache) return;
+        dividerCache = line;
+        term.write(esc + '7' + at(22) + line + esc + '8');
+    }
+    output.onScroll(updateDivider);
+    output.onWriteParsed(updateDivider);
     function choices() {
         const prefix = value.join('').toLowerCase();
         return !dismissed && prefix.startsWith('/') ? names.map(name => '/' + name).filter(name => name.startsWith(prefix)) : [];
@@ -138,8 +127,8 @@ export function createScreen(host, dispatch, names, interrupt) {
         const open = options.length > 0;
         if (open !== menuOpen) {
             menuOpen = open;
-            term.write(esc + (open ? '[?1049h' : '[?1049l'));
-            if (!open) resetView();
+            stage.classList.toggle('menu-open', open);
+
         }
         if (open) {
             const first = Math.max(0, selected - 7);
@@ -153,6 +142,7 @@ export function createScreen(host, dispatch, names, interrupt) {
             });
             if (options.length > shown.length) view += at(menuTop - 2, 19) + paint('90', (selected + 1) + '/' + options.length);
             term.write(view);
+            dividerCache = '';
         }
         menu.hidden = !options.length;
         term.textarea.setAttribute('aria-expanded', String(!!options.length));
@@ -199,13 +189,20 @@ export function createScreen(host, dispatch, names, interrupt) {
         const left = Math.max(0, cursor - term.cols + 5);
         const options = choices();
         showMenu(options);
-        const hint = options.length ? '↑↓ choose · Tab fill · Enter run · Esc close' :
-            term.cols >= 54 ? 'Type / for commands   ↑ history   Ctrl-C cancel' : '/ for commands';
+        updateDivider();
+        const hints = options.length
+            ? ['↑↓ choose · Tab fill · Enter run · Esc close', '↑↓ choose · Enter run', 'Enter run']
+            : ['Type / for commands   ↑ history   Ctrl-C cancel', '/ commands   ↑ history', '/ commands'];
+        // Reserve status space by viewport width so activity changes never move the shortcuts.
+        const hint = hints.find(text => text.length <= term.cols - 20) || '';
+        const hintCol = term.cols - hint.length;
         const activity = pendingWrites && state === 'Ready' ? 'Streaming' : state;
-        const label = (' ● ' + activity).slice(0, term.cols - 2);
+        const available = hintCol - (hint ? 6 : 3);
+        const label = activity.length > available ? activity.slice(0, available - 1) + '…' : activity;
+        const dot = paint(activity === 'Ready' ? '32' : '36', '●');
         const visible = value.slice(left, left + term.cols - 4).join('').replace(/\n/g, '↵');
-        term.write(esc + '7' + at(22) + paint('34', '─'.repeat(term.cols - 1)) +
-            at(23) + erase + paint('36', label) + paint('90', '  ' + hint.slice(0, Math.max(0, term.cols - label.length - 3))) +
+        term.write(esc + '7' +
+            at(23) + erase + ' ' + dot + ' ' + paint('36', label) + (hint ? at(23, hintCol) + paint('90', hint) : '') +
             at(24) + erase + paint('1;36', '❯ ') + visible + esc + '8');
         paintCaret();
     }
@@ -216,31 +213,35 @@ export function createScreen(host, dispatch, names, interrupt) {
         art.forEach((line, i) => { out += at(i + 2, 3) + line; });
         const row = wide ? 4 : 12, col = wide ? 27 : 3;
         out += at(row, col) + paint('1', 'Kenneth CLI') + at(row + 2, col) + 'Senior Software Engineer' +
-            at(row + 3, col) + paint('36', 'Kiro CLI · AWS') + at(row + 5, col) + 'Try ' + paint('33', '/work') + ' or ' + paint('33', '/help');
-        term.write(out + esc + '8');
+            at(row + 3, col) + paint('36', 'Kiro CLI · AWS') + at(row + 5, col) + 'Try ' + paint('33', '/work') + ' or ' + paint('33', '/commands');
+        output.write(out + esc + '8');
     }
     function resetView() {
-        term.write(esc + '[?25l' + esc + '[1;21r' + esc + '[2J' + at(1));
-        if (welcome && !menuOpen) splash();
-        else term.write(log.join(''));
+        output.write(reset + esc + '[?25l' + esc + '[2J' + at(1));
+        if (welcome) splash();
         footer();
     }
-    function append(text) {
+    function append(text, immediate = false) {
         const id = generation;
-        pendingWrites++;
-        footer();
+        if (++pendingWrites === 1) footer();
         queue = queue.then(async () => {
-            const tokens = text.match(/\x1b\][^\x1b]*\x1b\\|\x1b\[[\d;]*m|[^\x1b]/gu) || [];
-            const size = motion.matches ? tokens.length + 1 : 12;
-            for (let i = 0; i < tokens.length; i += size) {
-                if (id !== generation) return;
-                const chunk = tokens.slice(i, i + size).join('');
-                log.push(chunk);
-                if (!menuOpen) term.write(chunk);
-                if (i + size < tokens.length) await new Promise(done => setTimeout(done, 14));
+            if (id !== generation) return;
+            // Keep SGR and hyperlink sequences intact across frame boundaries.
+            const tokens = text.match(/\x1b\][^\x1b]*\x1b\\|\x1b\[[\d;]*[mK]|[^\x1b]/gu) || [];
+            tokens.push('\r\n');
+            let index = 0;
+            let last = performance.now() - 16;
+            while (id === generation && index < tokens.length) {
+                const now = performance.now();
+                const size = immediate || motion.matches || document.hidden ? tokens.length :
+                    Math.max(1, Math.min(64, Math.round((now - last) * 0.85)));
+                last = now;
+                const chunk = tokens.slice(index, index + size).join('');
+                index += size;
+                await new Promise(done => output.write(chunk, done));
+                if (index < tokens.length && !document.hidden) await new Promise(requestAnimationFrame);
             }
-            if (id === generation) { log.push('\r\n'); if (!menuOpen) term.write('\r\n'); }
-        }).finally(() => { pendingWrites--; footer(); });
+        }).finally(() => { if (--pendingWrites === 0) footer(); });
     }
     function execute(command) {
         if (!command.trim()) return;
@@ -255,9 +256,9 @@ export function createScreen(host, dispatch, names, interrupt) {
     }
     function clear() {
         generation++; interrupt();
-        log.length = history.length = historyIndex = 0;
+        history.length = historyIndex = 0;
         value = []; cursor = 0; draft = ''; dismissed = false; selected = 0; state = 'Ready';
-        term.write(reset + esc + '[3J'); resetView();
+        output.write(reset + esc + '[3J'); resetView();
     }
     function recall(delta) {
         if (historyIndex === history.length) draft = value.join('');
@@ -283,7 +284,7 @@ export function createScreen(host, dispatch, names, interrupt) {
         selected = 0; dismissed = false;
         switch (data) {
             case '\r': execute(value.join('')); break;
-            case '\x03': generation++; interrupt(); value = []; cursor = 0; term.write(reset + '\r\n'); break;
+            case '\x03': generation++; interrupt(); value = []; cursor = 0; output.write(reset + '\r\n'); break;
             case '\x0c': clear(); break;
             case '\x7f': if (cursor) value.splice(--cursor, 1); break;
             case '\x1b[3~': value.splice(cursor, 1); break;
@@ -310,9 +311,17 @@ export function createScreen(host, dispatch, names, interrupt) {
         footer();
     });
     host.addEventListener('pointerdown', event => {
-        if (!menuOpen) return;
-        const rect = host.querySelector('.xterm-screen').getBoundingClientRect();
+        const rect = controls.querySelector('.xterm-screen').getBoundingClientRect();
         const row = 1 + Math.floor((event.clientY - rect.top) * term.rows / rect.height);
+        if (!menuOpen) {
+            const col = Math.floor((event.clientX - rect.left) * term.cols / rect.width);
+            if (row === 22 && col >= badgeStart && col < badgeEnd) {
+                event.preventDefault();
+                output.scrollToBottom();
+                term.focus();
+            }
+            return;
+        }
         const options = choices();
         const index = Math.max(0, selected - 7) + row - menuTop;
         if (row >= menuTop && row <= 21 && options[index]) {
@@ -322,6 +331,11 @@ export function createScreen(host, dispatch, names, interrupt) {
         }
     });
     term.attachCustomKeyEventHandler(event => {
+        if (!menuOpen && (event.key === 'PageUp' || event.key === 'PageDown')) {
+            if (event.type === 'keydown') output.scrollPages(event.key === 'PageUp' ? -1 : 1);
+            event.preventDefault();
+            return false;
+        }
         if (event.key === 'Enter' && event.shiftKey) {
             if (event.type === 'keydown' && value.length < 2048) {
                 value.splice(cursor++, 0, '\n');
@@ -338,19 +352,32 @@ export function createScreen(host, dispatch, names, interrupt) {
     const cell = Math.ceil(probe.measureText('W').width * devicePixelRatio) / devicePixelRatio;
     new ResizeObserver(([entry]) => {
         lastList = '';
-        term.resize(Math.max(16, Math.min(80, Math.floor((entry.contentRect.width - 16) / cell))), 24);
-        resetView();
+        if (!entry.contentRect.width) return;
+        const cols = Math.max(16, Math.min(80, Math.floor((entry.contentRect.width - 16) / cell)));
+        term.resize(cols, 24);
+        output.resize(cols, 21);
+        if (welcome) resetView();
+        else footer();
+        updateDivider();
     }).observe(host);
     const timer = setInterval(() => {
         if (!welcome) { clearInterval(timer); return; }
         if (!menuOpen && !motion.matches && !document.hidden && document.hasFocus()) { frame = performance.now() / 1000; splash(); }
     }, 80);
+    term.write(esc + '[?25l');
     resetView();
     if (!location.hash && document.activeElement === document.body) {
         term.textarea.focus({ preventScroll: true });
     }
     return { execute, clear, focus: () => term.focus(), setStatus(message) { state = clean(message); footer(); },
-        print(text, command) { append(command ? '\n' + paint('1;36', '❯ ') + markdown(clean(text).replace(/^\$ /, '')) : markdown(clean(text))); },
+        print(text, command) {
+            if (!command) { append(markdown(clean(text))); return; }
+            const background = esc + '[40m';
+            const prompt = paint('1;36', '❯ ') + markdown(clean(text).replace(/^\$ /, ''));
+            const shaded = prompt.replaceAll(reset, reset + background)
+                .replaceAll('\n', esc + '[K\n');
+            append('\n' + background + shaded + esc + '[K' + reset + '\n', true);
+        },
         link(label, url) { append(link(clean(label), clean(url))); }
     };
 }

@@ -1,0 +1,41 @@
+/* The map is the Explore workspace inside the portfolio's shared header. */
+.embedded {
+    --paper:color-mix(in srgb,var(--shell-accent) 87%,white);
+    --ink:var(--shell-bg); --surface:color-mix(in srgb,var(--paper) 55%,white);
+    --surface-soft:color-mix(in srgb,var(--paper) 78%,white);
+    --line:color-mix(in srgb,var(--ink) 24%,var(--paper));
+    --green:var(--shell-bg); --accent:var(--shell-surface); --muted:color-mix(in srgb,var(--ink) 78%,var(--paper));
+    --font-serif:system-ui,sans-serif; --font-sans:system-ui,sans-serif;
+}
+.embedded,.embedded body,.embedded main,.embedded .experience {height:100%;min-height:0;overflow:hidden}
+.embedded main.wrap {margin:0;width:100%}
+.embedded .experience {display:flex;flex-direction:column;background:transparent;border:0;border-radius:0}
+.embedded .world-intro,.embedded .world-note,.embedded .skip-label,.embedded .destinations {display:none}
+.embedded .world-chrome {padding:.6rem 0;flex:none;background:transparent}
+.embedded #viewport,.embedded #viewport.map-mode {flex:1;min-height:0;height:auto}
+.embedded #fallback-map {height:100%;min-height:0;display:flex;flex-direction:column;justify-content:center;gap:clamp(.5rem,2vh,1.5rem);padding:.8rem 0 1rem}
+.embedded #fallback-map[hidden],.embedded .map-mode #scene-status {display:none}
+.embedded .fallback-heading {margin:0}
+.embedded .fallback-heading .eyebrow,.embedded .fallback-heading p {display:none}
+.embedded .fallback-heading h2 {font-size:clamp(1.15rem,3.5vw,2.5rem);font-weight:650;letter-spacing:-.045em;color:var(--ink)}
+.embedded .fallback-locations {margin:0;grid-template-columns:repeat(3,minmax(0,1fr));gap:clamp(.35rem,1.2vw,1rem);min-height:0}
+.embedded .fallback-place {min-height:0;max-height:20vh;background:var(--surface-soft);padding:clamp(.45rem,1.4vw,1.25rem);border-radius:.8rem}
+.embedded .fallback-place:hover {background:var(--surface);border-color:var(--ink)}
+.embedded .place-art,.embedded .place-art svg {width:clamp(2rem,6vw,4.5rem)}
+.embedded .fallback-place .place-copy strong {color:var(--ink)}
+.embedded .view-toggle button[aria-pressed=true] {color:var(--paper)}
+@media(max-width:650px){
+    .embedded .fallback-locations {grid-template-columns:repeat(2,minmax(0,1fr))}
+    .embedded .fallback-place {flex-direction:row;align-items:center;gap:.5rem;min-height:0;padding:.65rem .45rem}
+    .embedded .place-copy>span {display:none}
+    .embedded .place-copy strong {font-size:.85rem}
+    .embedded .world-chrome>div {gap:.35rem}
+    .embedded .world-chrome #level-progress {width:auto}
+}
+@media(max-height:520px){
+    .embedded .fallback-heading,.embedded .place-copy>span,.embedded .place-art b {display:none}
+    .embedded .fallback-place {padding:.25rem;flex-direction:row;align-items:center}
+    .embedded .place-art svg {max-height:2rem}
+    .embedded .fallback-locations {grid-template-columns:repeat(3,minmax(0,1fr))}
+    .embedded .world-chrome {padding:.15rem 0}
+}

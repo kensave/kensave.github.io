@@ -1,0 +1,2 @@
+export function readTheme(){const s=getComputedStyle(document.documentElement),read=name=>s.getPropertyValue(name).trim();return {paper:read('--paper'),surface:read('--surface'),ink:read('--ink'),muted:read('--muted'),line:read('--line'),accent:read('--accent'),green:read('--green'),sage:read('--sage'),stone:read('--world-stone'),path:read('--world-path'),glass:read('--world-glass'),foliage:read('--world-foliage')};}
+document.querySelectorAll('[data-year]').forEach(el=>el.textContent=String(new Date().getFullYear()));

@@ -1,0 +1,37 @@
+import {loadCoastalHead} from './coastal.js';
+import * as T from './vendor/three.module.js';
+import {createStudyHead} from './head-study-model.js';
+export function createRobotVisual(sim,theme){
+ const scene=new T.Scene(),root=new T.Group();root.rotation.x=-Math.PI/2;scene.add(root);
+ scene.add(new T.HemisphereLight(0xfffaf0,0x617567,2.6));const key=new T.DirectionalLight(0xfff0dc,3.3);key.position.set(3,7,4);key.castShadow=true;key.shadow.mapSize.set(1024,1024);key.shadow.camera.left=-5;key.shadow.camera.right=5;key.shadow.camera.top=5;key.shadow.camera.bottom=-5;key.shadow.bias=-.0005;scene.add(key);const rim=new T.DirectionalLight(0xe0eee8,1.8);rim.position.set(-4,3,-4);scene.add(rim);
+ const floor=new T.Mesh(new T.PlaneGeometry(20,20),new T.MeshStandardMaterial({color:theme.paper,roughness:.96}));floor.rotation.x=-Math.PI/2;floor.receiveShadow=true;scene.add(floor);const grid=new T.GridHelper(6,24,0xb8c3b2,0xd9ddd3);grid.position.y=.002;scene.add(grid);
+ const ring=new T.Mesh(new T.RingGeometry(2.85,2.865,96),new T.MeshBasicMaterial({color:theme.sage,side:T.DoubleSide}));ring.rotation.x=-Math.PI/2;ring.position.y=.004;scene.add(ring);
+ const objects=[],materials=[],model=sim.model,data=sim.data;
+ for(let i=1;i<model.ngeom;i++){
+  const size=model.geom_size.slice(i*3,i*3+3),type=model.geom_type[i],rgba=model.geom_rgba.slice(i*4,i*4+4),body=model.geom_bodyid[i];if(body===0||body===sim.head)continue;
+  let geo;if(type===2)geo=new T.SphereGeometry(size[0],24,16);else if(type===3){geo=new T.CapsuleGeometry(size[0],size[1]*2,8,20);geo.rotateX(Math.PI/2);}else if(type===6){geo=new T.BoxGeometry(size[0]*2,size[1]*2,size[2]*2);geo=roundBox(geo,.025);if(i===sim.hoodie){geo.dispose();geo=hoodieShell();}}else continue;
+  const cloth=rgba[0]<.2,mat=new T.MeshStandardMaterial({color:new T.Color().setRGB(rgba[0],rgba[1],rgba[2],T.SRGBColorSpace),metalness:cloth?.06:.55,roughness:cloth?.8:.34});if(cloth){mat.color.set(0x183641);mat.roughness=.93;}materials.push(mat);const mesh=new T.Mesh(geo,mat);mesh.castShadow=true;mesh.receiveShadow=true;root.add(mesh);objects.push({i,mesh});
+  if(type===3&&!cloth&&size[1]>.10){const cuffMat=new T.MeshStandardMaterial({color:0x545957,metalness:.52,roughness:.42});materials.push(cuffMat);for(const end of [-1,1]){const band=new T.Mesh(new T.TorusGeometry(size[0]*1.025,.006,8,24),cuffMat);band.position.z=end*size[1]*.81;mesh.add(band);}}
+ 
+ }
+ const headMount=new T.Group();root.add(headMount);const headTurn=new T.Group();headTurn.quaternion.setFromEuler(new T.Euler(Math.PI/2,0,Math.PI/2,'ZYX'));headMount.add(headTurn);headTurn.position.z=.045;const face=createStudyHead(T,headTurn,true);face.object.position.set(0,0,0);face.object.scale.setScalar(.62);
+ const neckMat=new T.MeshStandardMaterial({color:0x464847,metalness:.55,roughness:.52});materials.push(neckMat);const neck=new T.Mesh(new T.CylinderGeometry(.064,.084,.17,24),neckMat);neck.position.y=-.20;headTurn.add(neck);
+ const eyelids=[],lidMaterial=new T.MeshStandardMaterial({color:0xd69b78,roughness:.68});materials.push(lidMaterial);
+ face.object.traverse(o=>{if(o.name!=='Almond eye')return;o.geometry.computeBoundingBox();const box=o.geometry.boundingBox,center=box.getCenter(new T.Vector3());const lid=new T.Mesh(new T.SphereGeometry(1,20,12),lidMaterial);lid.position.copy(center);lid.position.z=box.max.z+.004;lid.scale.set(.077,.033,.009);lid.visible=false;eyelids.push({lid,centerY:center.y});});eyelids.forEach(({lid})=>face.object.add(lid));
+
+ const torsoId=sim.torso,decor=new T.Group();root.add(decor);const thread=new T.MeshStandardMaterial({color:0xdedccc,roughness:.8});materials.push(thread);
+ // A small hood and drawstrings keep the companion recognizably Kenneth.
+ const hood=new T.Mesh(new T.TorusGeometry(.135,.028,8,32),new T.MeshStandardMaterial({color:theme.green,roughness:.9}));hood.position.set(-.04,0,.34);decor.add(hood);materials.push(hood.material);
+ for(const y of [-.07,.07]){const cord=new T.Mesh(new T.CylinderGeometry(.005,.005,.17,8),thread);cord.rotation.x=Math.PI/2;cord.position.set(.184,y,.23);decor.add(cord);}
+ let logoTexture=null,logoMaterial=null;if(typeof document!=='undefined'){const logoCanvas=document.createElement('canvas');logoCanvas.width=128;logoCanvas.height=128;const ctx=logoCanvas.getContext('2d');ctx.fillStyle=theme.paper;ctx.font='italic 72px Georgia';ctx.textAlign='center';ctx.fillText('ks',64,87);logoTexture=new T.CanvasTexture(logoCanvas);logoTexture.colorSpace=T.SRGBColorSpace;logoMaterial=new T.MeshBasicMaterial({map:logoTexture,transparent:true,toneMapped:false});const logo=new T.Mesh(new T.PlaneGeometry(.11,.11),logoMaterial);logo.rotation.y=Math.PI/2;logo.position.set(.183,-.09,.22);decor.add(logo);}
+
+ const matrix=new T.Matrix4();let disposed=false,coastalHead=null;
+ if(typeof document!=='undefined')loadCoastalHead(T).then(h=>{if(disposed){h.geometry.dispose();h.material.map.dispose();h.material.dispose();return;}coastalHead=h;headTurn.add(h);h.scale.setScalar(.36);h.position.y=-.035;face.object.visible=false;}).catch(()=>{});
+ 
+ function transformBody(obj,id){obj.position.fromArray(data.xpos,id*3);const q=data.xquat;obj.quaternion.set(q[id*4+1],q[id*4+2],q[id*4+3],q[id*4]);}
+ return {scene,root,sync(){if(disposed)return;for(const {i,mesh}of objects){mesh.position.fromArray(data.geom_xpos,i*3);const a=data.geom_xmat,j=i*9;matrix.set(a[j],a[j+1],a[j+2],0,a[j+3],a[j+4],a[j+5],0,a[j+6],a[j+7],a[j+8],0,0,0,0,1);mesh.quaternion.setFromRotationMatrix(matrix);}transformBody(headMount,sim.head);transformBody(decor,torsoId);const blinkPhase=(sim.time+1.2)%4.8,blink=sim.idle&&blinkPhase<.16?Math.sin(blinkPhase/.16*Math.PI):0;for(const {lid,centerY}of eyelids){lid.visible=blink>.04;lid.scale.y=.033*blink;lid.position.y=centerY+.033*(1-blink);}scene.updateMatrixWorld(true);},dispose(){if(disposed)return;disposed=true;coastalHead?.material.map.dispose();coastalHead?.material.dispose();face.dispose();root.traverse(o=>o.geometry?.dispose());scene.traverse(o=>o.geometry?.dispose());materials.forEach(m=>m.dispose());logoTexture?.dispose();logoMaterial?.dispose();floor.material.dispose();grid.material.dispose();ring.material.dispose();}};
+}
+function roundBox(geometry,radius){const p=geometry.attributes.position,min=new T.Vector3(),max=new T.Vector3();geometry.computeBoundingBox();min.copy(geometry.boundingBox.min).addScalar(radius);max.copy(geometry.boundingBox.max).addScalar(-radius); // Subdivide before rounding the hard shell edges.
+ const size=new T.Vector3();geometry.boundingBox.getSize(size);geometry.dispose();const g=new T.BoxGeometry(size.x,size.y,size.z,4,4,4),v=new T.Vector3(),c=new T.Vector3();for(let i=0;i<g.attributes.position.count;i++){v.fromBufferAttribute(g.attributes.position,i);c.copy(v).clamp(min,max);v.sub(c).normalize().multiplyScalar(radius).add(c);g.attributes.position.setXYZ(i,v.x,v.y,v.z);}g.computeVertexNormals();return g;}
+
+function hoodieShell(){const rows=[[-.22,.15,.17],[-.19,.175,.19],[-.06,.18,.20],[.09,.175,.205],[.16,.155,.19],[.22,.12,.135]],vertices=[],indices=[],N=48;for(let j=0;j<rows.length;j++){const [z,rx,ry]=rows[j];for(let i=0;i<=N;i++){const a=i/N*Math.PI*2;const fold=.005*Math.sin(7*a+z*10)+.004*Math.cos(12*a-z*14);vertices.push((rx+fold)*Math.cos(a),(ry+fold)*Math.sin(a),z);if(j<rows.length-1&&i<N){const k=j*(N+1)+i;indices.push(k,k+1,k+N+1,k+1,k+N+2,k+N+1);}}}const g=new T.BufferGeometry();g.setAttribute('position',new T.Float32BufferAttribute(vertices,3));g.setIndex(indices);g.computeVertexNormals();return g;}

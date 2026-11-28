@@ -1,22 +1,30 @@
-import { createScreen } from './screen.js';
+import { createScreen } from './screen.js?v=status-2';
+
+const career = [...document.querySelectorAll('#resume-view .position')].map(position => {
+    const team = position.querySelector('h3').textContent;
+    const title = position.querySelector('p').textContent;
+    const dates = position.querySelector('.dates').textContent;
+    const highlights = [...position.querySelectorAll('li')].map(item => '- ' + item.textContent);
+    return ['## ' + team, title + ' · ' + dates, ...highlights].join('\n');
+}).join('\n\n');
 
 const commands = new Map([
-    ['help', '# Commands\n\n  /about       Profile\n  /experience  Career history\n  /work        Engineering highlights\n  /projects    Open-source work\n  /waves       How the shoreline is computed\n  /skills      Technical skills\n  /explore     Career world and résumé\n  /markdown   Preview Markdown (optionally add your own text)\n  /commands   List all commands\n  /clear      Clear conversation and history\n\nYou can also ask a regular question or follow up on an answer.'],
-    ['markdown', '# Kenneth Sánchez\n\nSenior Software Engineer on **Kiro CLI** at AWS.\n\n## Selected work\n- Created the Twinki terminal rendering engine.\n- Built the `/goal` and `/workflows` experiences.\n\n[Explore RobertoMCP on GitHub](https://github.com/kensave/roberto-mcp)'],
-    ['work', '# Selected work\n'],
+    ['work', career],
     ['waves', 'The shoreline combines four directional wave components. A numerical solver finds the wave number at each depth using ω² = gk tanh(kh). Group velocity and refraction determine shoaling. A depth-based breaker index controls foam intensity, and a five-octave fractal series shapes the coast. Every Braille cell encodes eight independently sampled points.'],
     ['about', 'Kenneth Sánchez · Senior Software Engineer\nKiro CLI at AWS · Bellevue, WA\nFocus: code analysis, developer tools, and semantic context for coding agents.'],
-    ['experience', [...document.querySelectorAll('.timeline > div')].map(
-        (entry) => [...entry.children].map((field) => field.textContent).join(' · ')
-    ).join('\n\n')],
     ['projects', [...document.querySelectorAll('.project-grid article')].map(
         (project) => project.querySelector('h3').textContent + ' · ' + project.querySelector('h3 + p').textContent
     ).join('\n\n')],
-    ['explore', '# Explore\n[Playable career district](https://kensave.github.io/world.html)\n[Résumé](https://kensave.github.io/cv.html)'],
     ['skills', 'Languages: C#, C++, Java, JavaScript, TypeScript, and Rust.\nCloud: AWS Lambda, ECS, CloudFront, and distributed systems.\nDeveloper tools: code analysis, syntax parsing, application migration, and semantic search.']
 ]);
 
-commands.set('commands', commands.get('help'));
+const mapUrl = new URL('world.html', location.href).href;
+const resumeUrl = new URL('cv.html', location.href).href;
+commands.set('explore', '# Explore\n[Interactive career map](' + mapUrl + ')\n[Résumé](' + resumeUrl + ')');
+commands.set('resume', '[Read résumé, download PDF, or print](' + resumeUrl + ')');
+const menu = ['clear', 'commands', 'work'];
+commands.set('commands', '# Commands\n\n/clear     Clear conversation and history\n/commands  Show this list\n/work      Profile, career, skills, and open-source projects\n\nYou can also ask a question in plain language.');
+const markdownDemo = '# Kenneth Sánchez\n\nSenior Software Engineer on **Kiro CLI** at AWS.\n\n## Selected work\n- Created the Twinki terminal rendering engine.\n- Built the `/goal` and `/workflows` experiences.\n\n[Explore RobertoMCP on GitHub](https://github.com/kensave/roberto-mcp)';
 
 const facts = [
     'Kenneth Sánchez is a Senior Software Engineer on Kiro CLI at Amazon Web Services in Bellevue, Washington.',
@@ -30,13 +38,13 @@ const facts = [
     'His open-source projects include RobertoMCP for code analysis and agent-memory-rs for agent memory in Rust.',
     commands.get('skills'),
     'He studied Computer Engineering at Universidad de Costa Rica from 2008 to 2011.',
-    commands.get('experience')
+    career
 ];
 
 let worker;
 let pendingQuestion;
 let questionTimeout;
-const screen = createScreen(document.querySelector('#terminal-output'), run, [...commands.keys(), 'clear'], () => {
+const screen = createScreen(document.querySelector('#terminal-output'), run, menu, () => {
     if (!pendingQuestion) { worker?.postMessage({ type: 'clear' }); return; }
     clearTimeout(questionTimeout);
     worker?.terminate();
@@ -77,7 +85,7 @@ function submitQuestion() {
 }
 
 function startWorker() {
-    worker = new Worker(new URL('./worker.js?v=7', import.meta.url), { type: 'module' });
+    worker = new Worker(new URL('./worker.js?v=9', import.meta.url), { type: 'module' });
     worker.addEventListener('error', modelUnavailable);
     worker.addEventListener('message', ({ data }) => {
         switch (data.type) {
@@ -106,25 +114,31 @@ function run(rawCommand) {
     if (!command) return;
 
     writeLine('$ ' + command, 'terminal-command');
-    const key = command.toLowerCase().replace(/^\//, '');
+    const name = command.toLowerCase().replace(/^\//, '');
+    const aliases = { help: 'commands', experience: 'work' };
+    const key = Object.hasOwn(aliases, name) ? aliases[name] : name;
     const preview = command.match(/^\/markdown(?:\s+([\s\S]+))?$/i);
     const requestsDemo = /^(?:(?:can you|please|how can(?: you| i)?)\s*)?(?:render|show|preview|demonstrate)\s+(?:(?:me|some|a|an)\s+)*markdown(?:\s+(?:example|demo))?[?!. ]*$/i.test(command);
     if (preview || requestsDemo) {
-        const source = preview?.[1] || commands.get('markdown');
+        const source = preview?.[1] || markdownDemo;
         const wrapper = source.match(/^```(?:markdown|md)\s*\n([\s\S]*?)\n```$/i);
         writeLine(wrapper ? wrapper[1] : source);
         return;
     }
     if (/^(?:hi|hello|hey|hola|good morning|good afternoon|good evening)(?:[ ,]+kenneth)?[!.?]*$/i.test(command)) {
-        writeLine('Hello! Welcome to Kenneth CLI. Type `/work` to explore my projects, or ask a question about my experience or another topic.');
+        writeLine('Hello! Welcome to Kenneth CLI. Type `/work` for my career history and highlights, or ask a question about my experience or another topic.');
     } else if (key === 'clear') {
         screen.clear();
     } else if (commands.has(key)) {
-        writeLine(commands.get(key));
         if (key === 'work') {
-            writeLine('**Kiro CLI** · Created Knowledge, Code Intelligence, `/goal`, the Twinki terminal rendering engine, and the `/workflows` experience.\n\n**Code intelligence** · Language-server integration and AST manipulation.\n\nAmazon Q Developer CLI: local filesystem semantic search.\nAmazon Q: consistent-hash A/B testing engine.\n\n**Patent** · US 12,764,034 for secure multi-model hosting and experimentation.\n\nMicrosoft Edge: enterprise search results from 60 seconds to 3 seconds.');
+            writeLine(commands.get('about') + '\n\n' + career);
             writeLinks('#work');
+            writeLine('## Skills\n' + commands.get('skills') + '\n\n## Open source\n' + commands.get('projects'));
+            writeLinks('#projects');
+            writeLine(commands.get('explore'));
+            return;
         }
+        writeLine(commands.get(key));
         if (key === 'projects') writeLinks('#projects');
     } else if (command.startsWith('/')) {
         writeLine('Unknown command. Type `/commands` for the list.');
