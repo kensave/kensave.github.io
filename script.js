@@ -1,4 +1,4 @@
-import { createScreen } from './screen.js?v=status-2';
+import { createScreen } from './screen.js?v=shimmer-4';
 
 const career = [...document.querySelectorAll('#resume-view .position')].map(position => {
     const team = position.querySelector('h3').textContent;
@@ -77,7 +77,7 @@ function modelUnavailable() {
 }
 
 function submitQuestion() {
-    screen.setStatus('Finding an answer…');
+    screen.setStatus('Finding an answer…', true);
     worker.postMessage({
         type: 'generate',
         data: { query: pendingQuestion, facts }
@@ -93,7 +93,7 @@ function startWorker() {
             case 'progress':
                 clearTimeout(questionTimeout);
                 questionTimeout = setTimeout(modelUnavailable, 120_000);
-                screen.setStatus(data.message);
+                screen.setStatus(data.message, true);
                 break;
             case 'ready':
                 submitQuestion();
@@ -151,7 +151,7 @@ function run(rawCommand) {
             if (worker) {
                 submitQuestion();
             } else {
-                screen.setStatus('Loading Q&A model…');
+                screen.setStatus('Loading Q&A model…', true);
                 startWorker();
             }
         } catch {

@@ -42,7 +42,7 @@ function markdown(text) {
 
 function terminalTheme() {
     const [background, surface, , accent, foreground, muted] = palette();
-    return { background, foreground, black: surface, green: '#78cf98', cyan: accent, brightCyan: accent, cursor: accent, yellow: foreground, brightBlack: muted, blue: palette()[2] };
+    return { background, foreground, white: foreground, black: surface, green: '#78cf98', cyan: accent, brightCyan: accent, cursor: accent, yellow: foreground, brightBlack: muted, blue: palette()[2] };
 }
 
 export function createScreen(host, dispatch, names, interrupt) {
@@ -185,6 +185,36 @@ export function createScreen(host, dispatch, names, interrupt) {
     }
     document.addEventListener('visibilitychange', restartBlink);
     motion.addEventListener('change', restartBlink);
+    let busy = false, shimmerLabel = '', shimmerTimer, shimmerStep = 0;
+    function shimmerText(label) {
+        const [background, , , , foreground] = palette();
+        const channels = color => color.slice(1).match(/../g).map(hex => parseInt(hex, 16));
+        const base = channels(background);
+        const ink = channels(foreground);
+        const center = (shimmerStep / 2) % (label.length + 3);
+        const shades = [0.90, 0.81, 0.72, 0.645, 0.57, 0.525, 0.48].map(weight => '38;2;' +
+            ink.map((channel, i) => Math.round(base[i] + (channel - base[i]) * weight)).join(';'));
+        return Array.from(label, (ch, i) => paint(shades[Math.min(6, 2 * Math.abs(i - center))], ch)).join('');
+    }
+    function paintShimmer() {
+        term.write(esc + '7' + at(23, 4) + shimmerText(shimmerLabel) + esc + '8');
+    }
+    function syncShimmer() {
+        const animate = shimmerLabel && !motion.matches && !document.hidden && document.hasFocus();
+        if (animate && shimmerTimer === undefined) {
+            shimmerStep = 0;
+            paintShimmer();
+            shimmerTimer = setInterval(() => { shimmerStep++; paintShimmer(); }, 50);
+        } else if (!animate && shimmerTimer !== undefined) {
+            clearInterval(shimmerTimer);
+            shimmerTimer = undefined;
+            if (shimmerLabel) term.write(esc + '7' + at(23, 4) + paint('36', shimmerLabel) + esc + '8');
+        }
+    }
+    window.addEventListener('focus', syncShimmer);
+    window.addEventListener('blur', syncShimmer);
+    document.addEventListener('visibilitychange', syncShimmer);
+    motion.addEventListener('change', syncShimmer);
     function footer() {
         const left = Math.max(0, cursor - term.cols + 5);
         const options = choices();
@@ -201,9 +231,12 @@ export function createScreen(host, dispatch, names, interrupt) {
         const label = activity.length > available ? activity.slice(0, available - 1) + '…' : activity;
         const dot = paint(activity === 'Ready' ? '32' : '36', '●');
         const visible = value.slice(left, left + term.cols - 4).join('').replace(/\n/g, '↵');
+        shimmerLabel = busy || activity === 'Streaming' ? label : '';
+        const statusText = shimmerTimer !== undefined && shimmerLabel ? shimmerText(label) : paint('36', label);
         term.write(esc + '7' +
-            at(23) + erase + ' ' + dot + ' ' + paint('36', label) + (hint ? at(23, hintCol) + paint('90', hint) : '') +
+            at(23) + erase + ' ' + dot + ' ' + statusText + (hint ? at(23, hintCol) + paint('90', hint) : '') +
             at(24) + erase + paint('1;36', '❯ ') + visible + esc + '8');
+        syncShimmer();
         paintCaret();
     }
     function splash() {
@@ -369,7 +402,7 @@ export function createScreen(host, dispatch, names, interrupt) {
     if (!location.hash && document.activeElement === document.body) {
         term.textarea.focus({ preventScroll: true });
     }
-    return { execute, clear, focus: () => term.focus(), setStatus(message) { state = clean(message); footer(); },
+    return { execute, clear, focus: () => term.focus(), setStatus(message, active = false) { state = clean(message); busy = active; footer(); },
         print(text, command) {
             if (!command) { append(markdown(clean(text))); return; }
             const background = esc + '[40m';
