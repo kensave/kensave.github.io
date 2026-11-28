@@ -1,71 +1,104 @@
-<!DOCTYPE html>
+<!doctype html>
 <html lang="en">
 <head>
-    <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Kenneth - Portfolio</title>
-    <link rel="stylesheet" href="style.css">
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="description" content="Kenneth Sánchez, software development engineer working on coding agents, semantic search, and developer tools.">
+    <meta name="theme-color" content="#101522">
+    <title>Kenneth Sánchez | Software Development Engineer</title>
+    <link rel="stylesheet" href="vendor/xterm/xterm.css">
+    <link rel="stylesheet" href="style.css?v=shore-5">
 </head>
 <body>
-    <canvas id="fluidCanvas"></canvas>
-    <div class="content">
-        <h1 class="fluid-text" data-text="Kenneth">
-            <span>K</span><span>e</span><span>n</span><span>n</span><span>e</span><span>t</span><span>h</span>
-        </h1>
-        <div class="ide-container">
-            <div class="readme-panel">
-                <div class="panel-header">📄 README.md</div>
-                <div id="readme-content">
-                    <div class="markdown-content">
-                        <h1>Kenneth Sanchez</h1>
-                        <p><strong>Software Development Engineer II | AWS Q Developer CLI - Agentic AI</strong></p>
-                        
-                        <h2>Professional Summary</h2>
-                        <p>Currently at Amazon Web Services working on AWS Q Developer CLI, specializing in automated code manipulation and language syntax parsing. Expert in serverless architecture and distributed systems with a passion for LLMs and semantic context for agentic AI. Created agentic solutions for semantic understanding of conversations and context optimization.</p>
-                        
-                        <h2>Technical Skills</h2>
-                        <p><strong>Languages:</strong> C# • C++ • Java • JavaScript • TypeScript • Rust</p>
-                        <p><strong>Technologies:</strong> AWS Serverless • ECS • CloudFront • Micro-Frontends • Angular • React</p>
-                        <p><strong>Specializations:</strong> Code Analysis • Migration Tools • Performance Optimization • Semantic Context</p>
-                        
-                        <h2>Major Achievements</h2>
-                        <p>• <strong>Patent & Publication:</strong> Created A/B Testing core engine with consistent hashing mechanism - <a href="https://aws.amazon.com/blogs/devops/how-a-b-testing-and-multi-model-hosting-accelerate-generative-ai-feature-development-in-amazon-q/" target="_blank">AWS Blog</a></p>
-                        <p>• <strong>Semantic Search Innovation:</strong> Developed local file system semantic search for terminal - <a href="https://dev.to/aws/manage-context-rot-by-exploring-new-experimental-features-in-amazon-q-cli-10ki" target="_blank">Dev.to Article</a></p>
-                        <p>• <strong>MCP Server:</strong> Built widely popular Model Context Protocol server for natural language queries</p>
-                        <p>• <strong>App Slicer:</strong> Created tool for rapid migration demos in modern web platforms</p>
-                        <p>• <strong>Technical Leadership:</strong> Led teams across Seattle, Los Angeles, Colombia, India, and Costa Rica</p>
-                        <p>• <strong>Microsoft Edge:</strong> Improved enterprise search load times from 1 minute to 3 seconds</p>
-                        
-                        <h2>Personal Projects</h2>
-                        <p>• <strong>LanguageSyntaxCreator:</strong> Pattern matching and JSON grammar parser - <a href="https://github.com/kensave/LanguageSyntaxCreator" target="_blank">GitHub</a></p>
-                        <p>• <strong>RobertoMCP:</strong> Language agnostic code analysis MCP server - <a href="https://github.com/kensave/roberto-mcp" target="_blank">GitHub</a></p>
-
-                        
-                        <h2>Contact</h2>
-                        <p>Bellevue, Washington | <a href="https://www.linkedin.com/in/kenneth-sanchez-0b894b42" target="_blank">LinkedIn</a> | <a href="https://github.com/kensave/" target="_blank">GitHub</a></p>
-                    </div>
-                </div>
+    <a class="skip-link" href="#main">Skip to content</a>
+    <div class="shore" aria-hidden="true"><canvas id="shoreline"></canvas></div>
+    <header class="site-header wrap">
+        <a class="wordmark" href="#"><span>KS</span> Kenneth Sánchez</a>
+        <nav aria-label="Main navigation">
+            <a href="https://github.com/kensave/">GitHub</a>
+            <a href="https://www.linkedin.com/in/kenneth-sanchez-0b894b42">LinkedIn</a>
+        </nav>
+    </header>
+    <main id="main" class="wrap">
+        <div class="desktop">
+        <section class="hero" aria-labelledby="intro">
+            <div>
+                <p class="eyebrow">Senior Software Engineer · Kiro CLI</p>
+                <h1 id="intro">I build terminal agents<span>.</span></h1>
             </div>
-            <div class="terminal-panel">
-                <div class="panel-header">🔥 Interactive Terminal</div>
-                <div id="terminal">
-                    <div id="terminal-output"></div>
-                </div>
-                <div class="terminal-bottom">
-                    <div class="terminal-status-bar">
-                        <div class="status-indicator">
-                            <span id="status-text">Ready</span>
-                            <span id="status-dot" class="status-ready">●</span>
-                        </div>
-                    </div>
-                    <div class="terminal-input-line">
-                        <span class="prompt">$ </span>
-                        <input type="text" id="terminal-input" autocomplete="off" spellcheck="false" placeholder="Ask me about my experience...">
-                    </div>
-                </div>
+        </section>
+        <section class="terminal-section" id="terminal-panel" aria-label="Portfolio terminal">
+            <div class="terminal-window">
+                <div class="terminal-header"><span class="window-lights" aria-hidden="true"><i></i><i></i><i></i></span><span class="window-title">kenneth-cli</span></div>
+                <div id="terminal-output" aria-label="Kenneth CLI"></div>
             </div>
+        </section>
+        <div class="commands" aria-label="Terminal controls">
+            <label class="palette-label">Palette <select id="palette"><option value="graphite">Graphite</option><option value="lavender">Lavender</option><option value="amber">Amber</option><option value="moonlight" selected>Moonlight</option></select></label>
+            <button type="button" data-command="work">work</button>
+            <button type="button" data-command="projects">projects</button>
+            <button type="button" data-command="waves">waves</button>
+            <button type="button" id="motion-toggle">Pause waves</button>
         </div>
-    </div>
-    <script type="module" src="script.js?v=3"></script>
+        </div>
+        <details class="portfolio">
+            <summary>Browse portfolio</summary>
+        <section class="section" id="work" aria-labelledby="work-title">
+            <h2 id="work-title">Selected work</h2>
+            <div class="work-list">
+                <article><p class="eyebrow">Kiro CLI</p><div><h3>Developer tools for Kiro CLI</h3><p>I created Knowledge, Code Intelligence, the /goal feature, the Twinki terminal rendering engine, and the /workflows experience.</p><a href="https://kensave.github.io/world.html#agents">Explore the Kiro chapter</a></div></article>
+                <article>
+                    <p class="eyebrow">Amazon Q Developer CLI</p>
+                    <div>
+                        <h3>Semantic search in the terminal</h3>
+                        <p>Built local filesystem semantic search to help coding agents find relevant context in a codebase.</p>
+                        <a href="https://dev.to/aws/manage-context-rot-by-exploring-new-experimental-features-in-amazon-q-cli-10ki">Read the engineering article</a>
+                    </div>
+                </article>
+                <article>
+                    <p class="eyebrow">Amazon Q</p>
+                    <div>
+                        <h3>A/B testing for generative AI</h3>
+                        <p>Built the core A/B testing engine using consistent hashing to assign traffic to experiment variants.</p>
+                        <a href="https://aws.amazon.com/blogs/devops/how-a-b-testing-and-multi-model-hosting-accelerate-generative-ai-feature-development-in-amazon-q/">Read the AWS engineering blog</a>
+                    </div>
+                </article>
+            </div>
+        </section>
+
+        <section class="section" id="projects" aria-labelledby="projects-title">
+            <h2 id="projects-title">Open-source projects</h2>
+            <div class="project-grid">
+                <article>
+                    <p class="eyebrow">Model Context Protocol</p>
+                    <h3>RobertoMCP</h3>
+                    <p>A language-agnostic code analysis server for natural-language queries through MCP.</p>
+                    <a href="https://github.com/kensave/roberto-mcp">View RobertoMCP on GitHub</a>
+                </article>
+                <article>
+                    <p class="eyebrow">Language tooling</p>
+                    <h3>agent-memory-rs</h3>
+                    <p>Exploring memory for agents in Rust.</p>
+                    <a href="https://github.com/kensave/agent-memory-rs">View agent-memory-rs on GitHub</a>
+                </article>
+            </div>
+        </section>
+
+        <section class="section" id="experience" aria-labelledby="experience-title">
+            <h2 id="experience-title">Experience</h2>
+            <dl class="timeline">
+                <div><dt>Amazon Web Services</dt><dd>Senior Software Engineer · Kiro CLI (since July 2026), previously SDE II</dd><dd>2023–present</dd></div>
+                <div><dt>Amazon</dt><dd>Software Development Engineer II · Alexa Shopping</dd><dd>2022–2023</dd></div>
+                <div><dt>Microsoft</dt><dd>Software Engineer II · Edge</dd><dd>2021–2022</dd></div>
+                <div><dt>Amazon</dt><dd>Software Development Engineer II · Seller Services</dd><dd>2019–2021</dd></div>
+                <div><dt>Mobilize.Net</dt><dd>Senior Software Engineer · Application migration</dd><dd>2012–2019</dd></div>
+            </dl>
+        </section>
+
+        </details>
+    </main>
+    <script type="module" src="waves.js?v=5"></script>
+    <script src="vendor/xterm/xterm.js"></script>
+    <script type="module" src="script.js?v=6"></script>
 </body>
 </html>
