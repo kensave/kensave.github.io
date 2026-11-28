@@ -346,6 +346,9 @@ export function createScreen(host, dispatch, names, interrupt) {
         if (!menuOpen && !motion.matches && !document.hidden && document.hasFocus()) { frame = performance.now() / 1000; splash(); }
     }, 80);
     resetView();
+    if (!location.hash && document.activeElement === document.body) {
+        term.textarea.focus({ preventScroll: true });
+    }
     return { execute, clear, focus: () => term.focus(), setStatus(message) { state = clean(message); footer(); },
         print(text, command) { append(command ? '\n' + paint('1;36', '❯ ') + markdown(clean(text).replace(/^\$ /, '')) : markdown(clean(text))); },
         link(label, url) { append(link(clean(label), clean(url))); }
