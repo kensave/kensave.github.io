@@ -85,6 +85,26 @@ function quickAnswer(query) {
     if (/^what open[- ]source projects (?:has (?:kenneth|he)|have you) built$/.test(question)) return commands.get('projects');
 }
 
+// Browser memory is a coarse device estimate. Require positive capacity signals
+// before importing the inference runtime, even when WebGPU is available.
+function canLoadChatModel() {
+    const mobile = navigator.userAgentData?.mobile || /iPhone|iPad|iPod|Android|Mobile/i.test(navigator.userAgent);
+    const desktopModeTablet = /Mac/i.test(navigator.platform) && navigator.maxTouchPoints > 1;
+    return !modelFailed && !mobile && !desktopModeTablet && !navigator.connection?.saveData &&
+        navigator.deviceMemory >= 8 && navigator.hardwareConcurrency >= 4;
+}
+
+function lightweightAnswer(query) {
+    if (/\b(?:based|located|location|live)\b/i.test(query)) return facts[0];
+    if (/\b(?:kiro|twinki|workflows|code intelligence)\b/i.test(query)) return facts[1];
+    if (/\b(?:robertomcp|agent-memory-rs|open.source|projects?)\b/i.test(query)) return commands.get('projects');
+    if (/\b(?:languages|skills|tech stack)\b/i.test(query)) return commands.get('skills');
+    const role = roles.find(({ team }) => team.toLowerCase().split(' · ').some(part => query.toLowerCase().includes(part)));
+    if (role) return [role.team + ' · ' + role.title, role.dates, ...role.highlights].join('\n');
+    return 'This device is using lightweight portfolio Q&A. ' + questionGuide;
+}
+
+let modelFailed = false;
 let lastQuickExchange;
 let worker;
 let pendingQuestion;
@@ -119,7 +139,8 @@ function finishQuestion(message, statusMessage) {
 function modelUnavailable() {
     worker?.terminate();
     worker = undefined;
-    finishQuestion('The Q&A model could not finish. Try again or type help for built-in commands.', 'Model unavailable');
+    modelFailed = true;
+    finishQuestion(lightweightAnswer(pendingQuestion || ''), 'Ready');
 }
 
 function submitQuestion() {
@@ -200,6 +221,8 @@ function run(rawCommand) {
         writeLine('Unknown command. Type `/commands` for the list.');
     } else if (pendingQuestion) {
         writeLine('A question is already in progress. Built-in commands are still available.');
+    } else if (!canLoadChatModel()) {
+        writeLine(lightweightAnswer(query));
     } else {
         pendingQuestion = query;
         questionTimeout = setTimeout(modelUnavailable, 120_000);
