@@ -1,12 +1,15 @@
-import { createScreen } from './screen.js?v=shimmer-4';
+import { createScreen } from './screen.js?v=phone-1';
 
-const career = [...document.querySelectorAll('#resume-view .position')].map(position => {
+const roles = [...document.querySelectorAll('#resume-view .position')].map(position => {
     const team = position.querySelector('h3').textContent;
     const title = position.querySelector('p').textContent;
     const dates = position.querySelector('.dates').textContent;
     const highlights = [...position.querySelectorAll('li')].map(item => '- ' + item.textContent);
-    return ['## ' + team, title + ' · ' + dates, ...highlights].join('\n');
-}).join('\n\n');
+    return { team, title, dates, highlights };
+});
+const career = roles.map(({ team, title, dates, highlights }) =>
+    ['## ' + team, title + ' · ' + dates, ...highlights].join('\n')
+).join('\n\n');
 
 const commands = new Map([
     ['work', career],
@@ -22,9 +25,11 @@ const mapUrl = new URL('world.html', location.href).href;
 const resumeUrl = new URL('cv.html', location.href).href;
 commands.set('explore', '# Explore\n[Interactive career map](' + mapUrl + ')\n[Résumé](' + resumeUrl + ')');
 commands.set('resume', '[Read résumé, download PDF, or print](' + resumeUrl + ')');
-const menu = ['clear', 'commands', 'work'];
-commands.set('commands', '# Commands\n\n/clear     Clear conversation and history\n/commands  Show this list\n/work      Profile, career, skills, and open-source projects\n\nYou can also ask a question in plain language.');
+const menu = ['clear', 'commands', 'explore', 'projects', 'work'];
+commands.set('commands', '# Commands\n\n/clear     Clear conversation and history\n/commands  Show this list\n/explore   Open the interactive career map\n/projects  Browse open-source projects\n/work      Profile, career, skills, and open-source projects\n\nYou can also ask a question in plain language.');
 const markdownDemo = '# Kenneth Sánchez\n\nSenior Software Engineer on **Kiro CLI** at AWS.\n\n## Selected work\n- Created the Twinki terminal rendering engine.\n- Built the `/goal` and `/workflows` experiences.\n\n[Explore RobertoMCP on GitHub](https://github.com/kensave/roberto-mcp)';
+
+const portfolioOverview = 'The portfolio covers Kenneth’s career at AWS, Amazon, Microsoft, and Mobilize.Net. It highlights what he built for Kiro CLI, his work on Microsoft Edge, his technical skills, and open-source projects including RobertoMCP and agent-memory-rs.\n\nType `/work` for the details. You can also explore the interactive career map, download or print his résumé, and find his GitHub and LinkedIn profiles.';
 
 const facts = [
     'Kenneth Sánchez is a Senior Software Engineer on Kiro CLI at Amazon Web Services in Bellevue, Washington.',
@@ -38,13 +43,54 @@ const facts = [
     'His open-source projects include RobertoMCP for code analysis and agent-memory-rs for agent memory in Rust.',
     commands.get('skills'),
     'He studied Computer Engineering at Universidad de Costa Rica from 2008 to 2011.',
-    career
+    portfolioOverview,
+    ...career.split('\n\n'),
+    commands.get('projects'),
+    ...[...document.querySelectorAll('#work article a, .resume-contact a[href^="https"]')].map(link =>
+        link.closest('#work')
+            ? link.closest('article').querySelector('h3').textContent + ' · [' + link.textContent + '](' + link.href + ')'
+            : 'Kenneth’s [' + link.textContent + '](' + link.href + ')')
 ];
 
+const questionGuide = 'Ask about Kenneth’s career, skills, or projects. Try:\n\n' +
+    '- Who is Kenneth?\n- What did he build at Kiro CLI?\n- What did he do at Microsoft?\n- What open-source projects has he built?';
+
+function quickAnswer(query) {
+    const question = query.toLowerCase().replace(/’/g, "'").replace(/[?!.]+$/, '').trim();
+    const subject = question.replace(/\bkenneth(?: s[aá]nchez)?(?:'s)?\b/g, 'kenneth');
+    if (/^(?:(?:and|what about|how about) )?kenneth$/.test(subject)) return facts.slice(0, 2).join('\n\n');
+    const overview = subject.match(/^(?:(?:tell me about|summarize|describe|list|show me|what is|what's) )?(?:(?:kenneth|his|your) )?(work experience|work history|experience|background|career|work)$/);
+    if (overview) {
+        if (overview[1] === 'work') return [facts[1], facts[2], facts[3]].join('\n\n');
+        return facts[0] + '\n\n' + roles.map(({ team, title, dates }) =>
+            '- **' + team + '** · ' + title + ' · ' + dates).join('\n');
+    }
+    const teams = question.replace(/\baws\b/g, 'amazon web services');
+    const matches = roles.filter(({ team }) => team.toLowerCase().split(' · ').some(part =>
+        part === 'amazon' ? /\bamazon\b(?! web services)/.test(teams) : teams.includes(part)));
+    const asksTitle = /\b(?:roles?|(?:job )?titles?|positions?|jobs?)\b/.test(question);
+    const checksTitle = /\b(?:software developer|technical architect|project manager|product owner)\b/.test(question);
+    if ((asksTitle || checksTitle) && matches.length ||
+        asksTitle && /\b(?:kenneth|his|your|he held|you held|did he|did you)\b/.test(question)) {
+        const selected = matches.length ? matches : roles;
+        return 'Kenneth’s résumé lists:\n\n' + selected.map(({ team, title }) => '- **' + team + '** · ' + title).join('\n');
+    }
+    if (/^(?:what(?:'s| is) (?:in|on) (?:this |the |your )?portfolio|what (?:details|information|topics|content)(?: are| is)? (?:covered|included|available|listed|shown) (?:in|on|by) (?:this |the |your )?portfolio|what does (?:this |the |your )?portfolio (?:cover|include|contain|show))$/.test(question)) return portfolioOverview;
+    if (/^(?:who is|who's|tell me about|introduce) kenneth(?: s[aá]nchez)?$/.test(question) ||
+        /^(?:who are you|tell me about yourself)$/.test(question)) return facts.slice(0, 2).join('\n\n');
+    if (/^what (?:(?:types?|kinds?) of questions? |questions? )?can i ask(?: you)?(?: about)?$/.test(question) ||
+        question === 'what can you help me with') return questionGuide;
+    if (/^what (?:did|does) (?:kenneth|he|you) (?:build|create|do) (?:at|on) kiro(?: cli)?$/.test(question)) return facts[1];
+    if (/^what did (?:kenneth|he|you) do at microsoft$/.test(question)) return facts[3];
+    if (/^what open[- ]source projects (?:has (?:kenneth|he)|have you) built$/.test(question)) return commands.get('projects');
+}
+
+let lastQuickExchange;
 let worker;
 let pendingQuestion;
 let questionTimeout;
 const screen = createScreen(document.querySelector('#terminal-output'), run, menu, () => {
+    lastQuickExchange = undefined;
     if (!pendingQuestion) { worker?.postMessage({ type: 'clear' }); return; }
     clearTimeout(questionTimeout);
     worker?.terminate();
@@ -80,12 +126,13 @@ function submitQuestion() {
     screen.setStatus('Finding an answer…', true);
     worker.postMessage({
         type: 'generate',
-        data: { query: pendingQuestion, facts }
+        data: { query: pendingQuestion, facts, lastQuickExchange }
     });
+    lastQuickExchange = undefined;
 }
 
 function startWorker() {
-    worker = new Worker(new URL('./worker.js?v=9', import.meta.url), { type: 'module' });
+    worker = new Worker(new URL('./worker.js?v=render-1', import.meta.url), { type: 'module' });
     worker.addEventListener('error', modelUnavailable);
     worker.addEventListener('message', ({ data }) => {
         switch (data.type) {
@@ -125,10 +172,19 @@ function run(rawCommand) {
         writeLine(wrapper ? wrapper[1] : source);
         return;
     }
+    const query = command.replace(/\bkenneth(?:['’]?s)\b/gi, "Kenneth's").replace(/\b(?:portafolio|porfolio|portofolio)\b/gi, 'portfolio').replace(/\bcoverred\b/gi, 'covered');
+    const answer = quickAnswer(query);
+    if (answer) {
+        lastQuickExchange = { query, answer };
+        writeLine(answer);
+        return;
+    }
     if (/^(?:hi|hello|hey|hola|good morning|good afternoon|good evening)(?:[ ,]+kenneth)?[!.?]*$/i.test(command)) {
         writeLine('Hello! Welcome to Kenneth CLI. Type `/work` for my career history and highlights, or ask a question about my experience or another topic.');
     } else if (key === 'clear') {
         screen.clear();
+    } else if (key === 'explore') {
+        location.hash = 'explore';
     } else if (commands.has(key)) {
         if (key === 'work') {
             writeLine(commands.get('about') + '\n\n' + career);
@@ -145,7 +201,7 @@ function run(rawCommand) {
     } else if (pendingQuestion) {
         writeLine('A question is already in progress. Built-in commands are still available.');
     } else {
-        pendingQuestion = command;
+        pendingQuestion = query;
         questionTimeout = setTimeout(modelUnavailable, 120_000);
         try {
             if (worker) {

@@ -16,7 +16,7 @@ function route() {
         else link.removeAttribute('aria-current');
     }
     if (view === 'explore') {
-        const src = 'career-world/map.html?v=workspace-3' + (chapter ? '#' + encodeURIComponent(chapter) : '');
+        const src = 'career-world/map.html?v=focus-1' + (chapter ? '#' + encodeURIComponent(chapter) : '');
         let frame = views.explore.querySelector('iframe');
         if (!frame) { frame = document.createElement('iframe'); frame.title = 'Interactive career map'; views.explore.append(frame); }
         if (frame.getAttribute('src') !== src) frame.src = src;
@@ -24,8 +24,8 @@ function route() {
     document.title = titles[view];
     if (active !== view && (active || view !== 'home')) {
         window.scrollTo(0,0);
-        const target = view === 'home' ? document.querySelector('.xterm-helper-textarea') : views[view];
-        if (target) { if (view !== 'home') target.tabIndex = -1; target.focus({preventScroll:true}); }
+        const target = view === 'home' ? document.querySelector('.xterm-helper-textarea') : view === 'explore' ? views.explore.querySelector('iframe') : views[view];
+        if (target) { if (view === 'resume') target.tabIndex = -1; target.focus({preventScroll:true}); }
         if (active && window.goatcounter?.count) {
             window.goatcounter.count({path:{home:'/',resume:'/cv.html',explore:'/world.html'}[view],title:document.title});
         }

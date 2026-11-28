@@ -6,10 +6,13 @@ let device = 'wasm';
 let lastTopic = '';
 let history = [];
 const status = message => self.postMessage({ type: 'status', message });
+let lastProgressTime = -Infinity;
 function progress(event) {
     if (event.status === 'progress' && Number.isFinite(event.progress)) {
         const percent = Math.floor(event.progress);
-        if (percent !== progress.last) {
+        const now = performance.now();
+        if (percent !== progress.last && (now - lastProgressTime >= 150 || percent === 100)) {
+            lastProgressTime = now;
             progress.last = percent;
             self.postMessage({ type: 'progress', message: 'Loading ' + percent + '%' });
         }
@@ -40,7 +43,9 @@ async function initialize() {
     await loadSmallQA();
 }
 function portfolioQuestion(query) {
-    if (/\bkenneth\b|\b(?:your|his) (?:experience|work|background|location|career|skills|education|projects|role|patent|resume|résumé)\b|\b(?:tell me about yourself|who are you|where (?:are you|do you live)|what (?:have|did) you (?:build|create)|have you (?:used|worked))\b/i.test(query)) return true;
+    if (/\b(?:this|the|your|his) (?:site|portfolio)\b|\b(?:kiro cli|twinki|robertomcp|agent-memory-rs)\b/i.test(query)) return true;
+    if (/\bkenneth(?:['’]?s)?\b|\b(?:your|his) (?:experience|work|background|location|career|skills|education|projects|role|patent|resume|résumé)\b|\b(?:tell me about yourself|who are you|where (?:are you|do you live)|what (?:have|did) you (?:build|create)|have you (?:used|worked))\b/i.test(query)) return true;
+    if (lastTopic === 'portfolio' && /\b(?:he|his|him)\b/i.test(query)) return true;
     if (/^what (?:is|are) (?:a |an |the )?/i.test(query) && !/\b(?:his|your|he)\b/i.test(query)) return false;
     return lastTopic === 'portfolio' && /^(?:and |what about |how about |tell me more|when |where |what did he|did he|what else)/i.test(query);
 }
@@ -92,7 +97,7 @@ async function respond(query, facts, personal) {
         const passages = directFacts(query, facts);
         if (passages.length) return passages.join('\n\n');
         const result = await model([
-            { role: 'system', content: 'Choose up to three fact IDs that answer the question about Kenneth. Return only numbers separated by commas. Return 0 if unknown.\n' + facts.map((fact, i) => (i + 1) + '. ' + fact).join('\n') },
+            { role: 'system', content: 'Select the smallest set of passages that directly answer the question about Kenneth or his portfolio (up to three IDs). A related topic alone is insufficient. Return only numbers separated by commas. Return 0 if unknown.\n' + facts.map((fact, i) => (i + 1) + '. ' + fact).join('\n') },
             { role: 'user', content: (lastTopic === 'portfolio' && history.length ? 'Previous exchange: ' + history.slice(-2).map(turn => turn.content).join(' ') + '\n' : '') + query }
         ], { max_new_tokens: 24, do_sample: false });
         const selection = result[0].generated_text.at(-1).content.trim();
@@ -116,6 +121,11 @@ self.addEventListener('message', async ({ data: { type, data } }) => {
             return;
         }
         if (type !== 'generate') return;
+        if (data.lastQuickExchange) {
+            history = [...history, { role: 'user', content: data.lastQuickExchange.query },
+                { role: 'assistant', content: data.lastQuickExchange.answer }].slice(-6);
+            lastTopic = 'portfolio';
+        }
         const personal = portfolioQuestion(data.query);
         let answer;
         try {

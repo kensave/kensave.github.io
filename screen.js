@@ -112,7 +112,7 @@ export function createScreen(host, dispatch, names, interrupt) {
             paint('34', '─'.repeat(term.cols - badgeEnd));
         if (line === dividerCache) return;
         dividerCache = line;
-        term.write(esc + '7' + at(22) + line + esc + '8');
+        term.write(esc + '7' + at(term.rows - 2) + line + esc + '8');
     }
     output.onScroll(updateDivider);
     output.onWriteParsed(updateDivider);
@@ -133,7 +133,7 @@ export function createScreen(host, dispatch, names, interrupt) {
         if (open) {
             const first = Math.max(0, selected - 7);
             const shown = options.slice(first, first + 8);
-            menuTop = 21 - shown.length + 1;
+            menuTop = output.rows - shown.length + 1;
             let view = esc + '[2J' + at(menuTop - 2, 2) + paint('1;36', 'Slash commands');
             shown.forEach((name, i) => {
                 const active = first + i === selected;
@@ -142,6 +142,7 @@ export function createScreen(host, dispatch, names, interrupt) {
             });
             if (options.length > shown.length) view += at(menuTop - 2, 19) + paint('90', (selected + 1) + '/' + options.length);
             term.write(view);
+            statusCache = '';
             dividerCache = '';
         }
         menu.hidden = !options.length;
@@ -169,8 +170,36 @@ export function createScreen(host, dispatch, names, interrupt) {
         const character = value[cursor] === '\n' ? '↵' : value[cursor] || ' ';
         const focused = document.activeElement === term.textarea && document.hasFocus();
         const glyph = focused && caretOn ? paint('7', character) : character;
-        term.write(esc + '7' + at(24, 3 + cursor - left) + glyph + esc + '8');
+        const position = at(term.rows, 3 + cursor - left);
+        term.write(position + glyph + position);
     }
+    // Only the transcript scrolls inside xterm. Reveal the input by moving the page.
+    const touchInput = matchMedia('(any-pointer: coarse)');
+    const visual = window.visualViewport;
+    let revealFrame = 0;
+    function revealPrompt() {
+        if (!touchInput.matches || revealFrame || document.activeElement !== term.textarea) return;
+        revealFrame = requestAnimationFrame(() => {
+            revealFrame = 0;
+            if (document.activeElement !== term.textarea || !stage.getClientRects().length) return;
+            const top = visual?.offsetTop ?? 0;
+            const bottom = top + (visual?.height ?? window.innerHeight);
+            // Overlay keyboards shrink the visual viewport without extending the page's scroll range.
+            const inset = visual && visual.scale === 1 ? Math.max(0, window.innerHeight - visual.height) : 0;
+            document.body.style.setProperty('--terminal-keyboard-inset', inset + 'px');
+            const rect = controls.getBoundingClientRect();
+            const footerTop = rect.bottom - 3 * rect.height / term.rows;
+            const delta = rect.bottom + 20 > bottom ? rect.bottom + 20 - bottom :
+                Math.min(0, footerTop - top - 12);
+            if (Math.abs(delta) > 1) window.scrollBy({ top: delta, behavior: 'instant' });
+        });
+    }
+    term.textarea.addEventListener('focus', revealPrompt);
+    term.textarea.addEventListener('blur', () => document.body.style.removeProperty('--terminal-keyboard-inset'));
+    controls.addEventListener('click', revealPrompt);
+    visual?.addEventListener('resize', revealPrompt);
+    window.addEventListener('resize', revealPrompt);
+
     function restartBlink() {
         clearInterval(blinkTimer);
         caretOn = true;
@@ -185,30 +214,31 @@ export function createScreen(host, dispatch, names, interrupt) {
     }
     document.addEventListener('visibilitychange', restartBlink);
     motion.addEventListener('change', restartBlink);
-    let busy = false, shimmerLabel = '', shimmerTimer, shimmerStep = 0;
+    let busy = false, shimmerLabel = '', shimmerTimer, shimmerStart = 0;
+    let statusCache = '';
     function shimmerText(label) {
         const [background, , , , foreground] = palette();
         const channels = color => color.slice(1).match(/../g).map(hex => parseInt(hex, 16));
         const base = channels(background);
         const ink = channels(foreground);
-        const center = (shimmerStep / 2) % (label.length + 3);
+        const center = (Math.floor((performance.now() - shimmerStart) / 50) / 2) % (label.length + 3);
         const shades = [0.90, 0.81, 0.72, 0.645, 0.57, 0.525, 0.48].map(weight => '38;2;' +
             ink.map((channel, i) => Math.round(base[i] + (channel - base[i]) * weight)).join(';'));
         return Array.from(label, (ch, i) => paint(shades[Math.min(6, 2 * Math.abs(i - center))], ch)).join('');
     }
     function paintShimmer() {
-        term.write(esc + '7' + at(23, 4) + shimmerText(shimmerLabel) + esc + '8');
+        term.write(esc + '7' + at(term.rows - 1, 4) + shimmerText(shimmerLabel) + esc + '8');
     }
     function syncShimmer() {
         const animate = shimmerLabel && !motion.matches && !document.hidden && document.hasFocus();
         if (animate && shimmerTimer === undefined) {
-            shimmerStep = 0;
+            shimmerStart = performance.now();
             paintShimmer();
-            shimmerTimer = setInterval(() => { shimmerStep++; paintShimmer(); }, 50);
+            shimmerTimer = setInterval(paintShimmer, 50);
         } else if (!animate && shimmerTimer !== undefined) {
             clearInterval(shimmerTimer);
             shimmerTimer = undefined;
-            if (shimmerLabel) term.write(esc + '7' + at(23, 4) + paint('36', shimmerLabel) + esc + '8');
+            if (shimmerLabel) term.write(esc + '7' + at(term.rows - 1, 4) + paint('36', shimmerLabel) + esc + '8');
         }
     }
     window.addEventListener('focus', syncShimmer);
@@ -220,24 +250,30 @@ export function createScreen(host, dispatch, names, interrupt) {
         const options = choices();
         showMenu(options);
         updateDivider();
-        const hints = options.length
+        drawStatus();
+        const visible = value.slice(left, left + term.cols - 4).join('').replace(/\n/g, '↵');
+        term.write(esc + '7' + at(term.rows) + erase + paint('1;36', '❯ ') + visible + esc + '8');
+        paintCaret();
+    }
+    function drawStatus() {
+        const activity = pendingWrites && state === 'Ready' ? 'Streaming' : state;
+        const key = [term.rows, term.cols, activity, busy, menuOpen].join('|');
+        if (key === statusCache) return;
+        statusCache = key;
+        const hints = menuOpen
             ? ['↑↓ choose · Tab fill · Enter run · Esc close', '↑↓ choose · Enter run', 'Enter run']
             : ['Type / for commands   ↑ history   Ctrl-C cancel', '/ commands   ↑ history', '/ commands'];
         // Reserve status space by viewport width so activity changes never move the shortcuts.
         const hint = hints.find(text => text.length <= term.cols - 20) || '';
         const hintCol = term.cols - hint.length;
-        const activity = pendingWrites && state === 'Ready' ? 'Streaming' : state;
         const available = hintCol - (hint ? 6 : 3);
         const label = activity.length > available ? activity.slice(0, available - 1) + '…' : activity;
         const dot = paint(activity === 'Ready' ? '32' : '36', '●');
-        const visible = value.slice(left, left + term.cols - 4).join('').replace(/\n/g, '↵');
         shimmerLabel = busy || activity === 'Streaming' ? label : '';
         const statusText = shimmerTimer !== undefined && shimmerLabel ? shimmerText(label) : paint('36', label);
         term.write(esc + '7' +
-            at(23) + erase + ' ' + dot + ' ' + statusText + (hint ? at(23, hintCol) + paint('90', hint) : '') +
-            at(24) + erase + paint('1;36', '❯ ') + visible + esc + '8');
+            at(term.rows - 1) + erase + ' ' + dot + ' ' + statusText + (hint ? at(term.rows - 1, hintCol) + paint('90', hint) : '') + esc + '8');
         syncShimmer();
-        paintCaret();
     }
     function splash() {
         const art = flag(frame);
@@ -300,6 +336,7 @@ export function createScreen(host, dispatch, names, interrupt) {
         cursor = value.length;
     }
     term.onData(data => {
+        revealPrompt();
         restartBlink();
         const options = choices();
         if (options.length) {
@@ -348,7 +385,7 @@ export function createScreen(host, dispatch, names, interrupt) {
         const row = 1 + Math.floor((event.clientY - rect.top) * term.rows / rect.height);
         if (!menuOpen) {
             const col = Math.floor((event.clientX - rect.left) * term.cols / rect.width);
-            if (row === 22 && col >= badgeStart && col < badgeEnd) {
+            if (row === term.rows - 2 && col >= badgeStart && col < badgeEnd) {
                 event.preventDefault();
                 output.scrollToBottom();
                 term.focus();
@@ -357,7 +394,7 @@ export function createScreen(host, dispatch, names, interrupt) {
         }
         const options = choices();
         const index = Math.max(0, selected - 7) + row - menuTop;
-        if (row >= menuTop && row <= 21 && options[index]) {
+        if (row >= menuTop && row <= output.rows && options[index]) {
             event.preventDefault();
             execute(options[index]);
             term.focus();
@@ -383,26 +420,51 @@ export function createScreen(host, dispatch, names, interrupt) {
     const probe = document.createElement('canvas').getContext('2d');
     probe.font = '13px Menlo, Consolas, monospace';
     const cell = Math.ceil(probe.measureText('W').width * devicePixelRatio) / devicePixelRatio;
-    new ResizeObserver(([entry]) => {
-        lastList = '';
-        if (!entry.contentRect.width) return;
-        const cols = Math.max(16, Math.min(80, Math.floor((entry.contentRect.width - 16) / cell)));
-        term.resize(cols, 24);
-        output.resize(cols, 21);
+    const sizeButton = document.getElementById('terminal-size');
+    const desktop = host.closest('.desktop');
+    let expanded = false;
+    function fitTerminal() {
+        const style = getComputedStyle(host);
+        const width = host.clientWidth - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight);
+        if (width <= 0) return;
+        const cols = Math.max(16, Math.min(expanded ? 120 : 80, Math.floor((width - 16) / cell)));
+        const rowHeight = controls.querySelector('.xterm-screen').getBoundingClientRect().height / term.rows;
+        const rows = expanded ? Math.max(24, Math.min(38, Math.floor((window.innerHeight - 120) / (rowHeight || 16)))) : 24;
+        if (cols === term.cols && rows === term.rows) return;
+        lastList = dividerCache = '';
+        term.resize(cols, rows);
+        output.resize(cols, rows - 3);
+        stage.style.setProperty('--transcript-height', (100 * output.rows / rows) + '%');
         if (welcome) resetView();
         else footer();
-        updateDivider();
-    }).observe(host);
+    }
+    sizeButton.addEventListener('click', () => {
+        expanded = !expanded;
+        desktop.classList.toggle('terminal-expanded', expanded);
+        sizeButton.setAttribute('aria-expanded', String(expanded));
+        sizeButton.title = expanded ? 'Restore terminal size' : 'Expand terminal';
+        sizeButton.setAttribute('aria-label', sizeButton.title);
+        fitTerminal();
+        host.closest('.terminal-window').scrollIntoView({ block: 'nearest' });
+        term.textarea.focus({ preventScroll: true });
+    });
+    new ResizeObserver(fitTerminal).observe(host);
+    window.addEventListener('resize', fitTerminal);
     const timer = setInterval(() => {
         if (!welcome) { clearInterval(timer); return; }
         if (!menuOpen && !motion.matches && !document.hidden && document.hasFocus()) { frame = performance.now() / 1000; splash(); }
     }, 80);
     term.write(esc + '[?25l');
     resetView();
-    if (!location.hash && document.activeElement === document.body) {
+    if (!touchInput.matches && !location.hash && document.activeElement === document.body) {
         term.textarea.focus({ preventScroll: true });
     }
-    return { execute, clear, focus: () => term.focus(), setStatus(message, active = false) { state = clean(message); busy = active; footer(); },
+    return { execute, clear, focus: () => term.focus(), setStatus(message, active = false) {
+            state = clean(message);
+            if (busy !== active) window.dispatchEvent(new CustomEvent('model-busy', { detail: active }));
+            busy = active;
+            drawStatus();
+        },
         print(text, command) {
             if (!command) { append(markdown(clean(text))); return; }
             const background = esc + '[40m';

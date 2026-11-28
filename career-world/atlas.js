@@ -12,7 +12,27 @@ import {createWorldAndroid} from './world-android.js?v=responsive-6';
 const detail=document.getElementById('detail'),dialog=document.getElementById('chapter-dialog'),viewport=document.getElementById('viewport');
 const completed=new Set(),lab=new PhysicsLab();let active=null,world=null,currentView='map',viewRequested=false,demoTimer=0,storyGeneration=0,storyOpener=null;
 function syncPhysicsActive(){lab.setActive(active==='lab'&&(dialog.open||currentView==='3d'));}
-function setView(view){if(view==='3d'&&!world)return;currentView=view;viewport.classList.toggle('map-mode',view==='map');document.getElementById('fallback-map').hidden=view!=='map';document.getElementById('view-map').setAttribute('aria-pressed',String(view==='map'));document.getElementById('view-3d').setAttribute('aria-pressed',String(view==='3d'));world?.resetMovement();document.getElementById('scene-status').textContent=view==='map'?'Choose any chapter. Every story is available.':'Click the world, then use WASD / arrows or the joystick. Space waves; E enters.';syncPhysicsActive();}
+function setView(view) {
+    if (view === '3d' && !world) return;
+    const focused = document.activeElement;
+    const entering = !window.frameElement || parent.document.activeElement === window.frameElement;
+    const moveFocus = entering && !dialog.open && (focused === document.body ||
+        focused.closest('.view-toggle') || viewport.contains(focused));
+    currentView = view;
+    const map = view === 'map';
+    viewport.classList.toggle('map-mode', map);
+    document.getElementById('fallback-map').hidden = !map;
+    document.getElementById('view-map').setAttribute('aria-pressed', String(map));
+    document.getElementById('view-3d').setAttribute('aria-pressed', String(!map));
+    world?.resetMovement();
+    document.getElementById('scene-status').textContent = map ? 'Choose any chapter. Every story is available.' :
+        'WASD or arrow keys to move · Space to wave · E to interact. On touch, use the joystick.';
+    if (moveFocus) {
+        const target = map ? document.querySelector('#fallback-map [data-project]') : document.getElementById('world');
+        target.focus({preventScroll:true});
+    }
+    syncPhysicsActive();
+}
 function enableMapFallback(message='Chapter map ready. 3D requires WebGL; every story is available here.'){document.getElementById('view-3d').disabled=true;document.getElementById('view-3d').title='This browser does not support WebGL';setView('map');document.getElementById('scene-status').textContent=message;}
 function select(id,{updateUrl=true}={}){
  if(!Object.hasOwn(projects,id)||(active===id&&dialog.open))return;

@@ -179,7 +179,11 @@ function draw() {
     }
 }
 
-const frameInterval = 1000 / 60;
+let frameInterval = 1000 / 60;
+window.addEventListener('model-busy', event => {
+    frameInterval = 1000 / (event.detail ? 30 : 60);
+    nextFrame = 0;
+});
 let nextFrame = 0;
 let dirty = true;
 
