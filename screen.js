@@ -116,7 +116,28 @@ export function createScreen(host, dispatch, names, interrupt) {
     }
     output.onScroll(updateDivider);
     output.onWriteParsed(updateDivider);
+    let question;
+    function ask(title, options) {
+        return new Promise(resolve => {
+            question = { title, options, resolve };
+            selected = 0;
+            footer();
+            term.focus();
+        });
+    }
+    function choose(index) {
+        if (!question) { execute(choices()[index]); return; }
+        const { resolve } = question;
+        question = undefined;
+        selected = 0;
+        footer();
+        resolve(index);
+    }
+    document.addEventListener('pointerdown', event => {
+        if (question && !host.contains(event.target)) choose(0);
+    });
     function choices() {
+        if (question) return question.options;
         const prefix = value.join('').toLowerCase();
         return !dismissed && prefix.startsWith('/') ? names.map(name => '/' + name).filter(name => name.startsWith(prefix)) : [];
     }
@@ -134,7 +155,9 @@ export function createScreen(host, dispatch, names, interrupt) {
             const first = Math.max(0, selected - 7);
             const shown = options.slice(first, first + 8);
             menuTop = output.rows - shown.length + 1;
-            let view = esc + '[2J' + at(menuTop - 2, 2) + paint('1;36', 'Slash commands');
+            const title = question?.title || 'Slash commands';
+            menu.setAttribute('aria-label', title);
+            let view = esc + '[2J' + at(menuTop - 2, 2) + paint('1;36', title.slice(0, term.cols - 1));
             shown.forEach((name, i) => {
                 const active = first + i === selected;
                 const row = (active ? ' › ' : '   ') + name;
@@ -156,7 +179,7 @@ export function createScreen(host, dispatch, names, interrupt) {
             option.setAttribute('aria-selected', String(i === selected));
             option.textContent = name;
             option.addEventListener('pointerdown', event => event.preventDefault());
-            option.addEventListener('click', () => { execute(name); term.focus(); });
+            option.addEventListener('click', () => { choose(i); term.focus(); });
             menu.append(option);
             if (i === selected) term.textarea.setAttribute('aria-activedescendant', option.id);
         });
@@ -260,7 +283,7 @@ export function createScreen(host, dispatch, names, interrupt) {
         const key = [term.rows, term.cols, activity, busy, menuOpen].join('|');
         if (key === statusCache) return;
         statusCache = key;
-        const hints = menuOpen
+        const hints = question ? ['↑↓ choose · Enter confirm · Esc skip', 'Enter confirm · Esc skip', 'Enter confirm'] : menuOpen
             ? ['↑↓ choose · Tab fill · Enter run · Esc close', '↑↓ choose · Enter run', 'Enter run']
             : ['Type / for commands   ↑ history   Ctrl-C cancel', '/ commands   ↑ history', '/ commands'];
         // Reserve status space by viewport width so activity changes never move the shortcuts.
@@ -314,6 +337,7 @@ export function createScreen(host, dispatch, names, interrupt) {
     }
     function execute(command) {
         if (!command.trim()) return;
+        if (question) choose(0);
         dismissed = false; selected = 0;
         if (welcome) { welcome = false; resetView(); }
         if (history.at(-1) !== command) history.push(command);
@@ -343,6 +367,12 @@ export function createScreen(host, dispatch, names, interrupt) {
             if (data === '\x1b[A' || data === '\x1b[B') {
                 selected = (selected + (data === '\x1b[A' ? -1 : 1) + options.length) % options.length;
                 footer(); return;
+            }
+            if (question) {
+                if (data === '\r') choose(selected);
+                else if (data === '\x1b' || data === '\x03') choose(0);
+                else if (data === '\t') { selected = (selected + 1) % options.length; footer(); }
+                return;
             }
             if (data === '\t') {
                 value = Array.from(options[selected]); cursor = value.length;
@@ -396,7 +426,7 @@ export function createScreen(host, dispatch, names, interrupt) {
         const index = Math.max(0, selected - 7) + row - menuTop;
         if (row >= menuTop && row <= output.rows && options[index]) {
             event.preventDefault();
-            execute(options[index]);
+            choose(index);
             term.focus();
         }
     });
@@ -459,7 +489,7 @@ export function createScreen(host, dispatch, names, interrupt) {
     if (!touchInput.matches && !location.hash && document.activeElement === document.body) {
         term.textarea.focus({ preventScroll: true });
     }
-    return { execute, clear, focus: () => term.focus(), setStatus(message, active = false) {
+    return { execute, clear, ask, focus: () => term.focus(), setStatus(message, active = false) {
             state = clean(message);
             if (busy !== active) window.dispatchEvent(new CustomEvent('model-busy', { detail: active }));
             busy = active;

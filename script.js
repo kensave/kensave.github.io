@@ -1,4 +1,4 @@
-import { createScreen } from './screen.js?v=phone-1';
+import { createScreen } from './screen.js?v=question-1';
 
 const roles = [...document.querySelectorAll('#resume-view .position')].map(position => {
     const team = position.querySelector('h3').textContent;
@@ -177,7 +177,9 @@ function startWorker() {
     worker.postMessage({ type: 'init' });
 }
 
-function run(rawCommand) {
+let modelPreference;
+
+async function run(rawCommand) {
     const command = rawCommand.trim();
     if (!command) return;
 
@@ -221,9 +223,17 @@ function run(rawCommand) {
         writeLine('Unknown command. Type `/commands` for the list.');
     } else if (pendingQuestion) {
         writeLine('A question is already in progress. Built-in commands are still available.');
-    } else if (!canLoadChatModel()) {
+    } else if (!canLoadChatModel() || modelPreference === 'lightweight') {
         writeLine(lightweightAnswer(query));
     } else {
+        if (!modelPreference) {
+            const choice = await screen.ask('Enable general chat?', ['Keep lightweight Q&A', 'Download model (~800 MB)']);
+            modelPreference = choice === 1 ? 'download' : 'lightweight';
+            if (modelPreference === 'lightweight' || !canLoadChatModel()) {
+                writeLine(lightweightAnswer(query));
+                return;
+            }
+        }
         pendingQuestion = query;
         questionTimeout = setTimeout(modelUnavailable, 120_000);
         try {
