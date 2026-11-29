@@ -13,6 +13,12 @@ const career = roles.map(({ team, title, dates, highlights }) =>
 
 const commands = new Map([
     ['work', career],
+    ['cli', [
+        '# About Kenneth CLI',
+        'Kenneth CLI is a command-line app that runs in your browser. I built the prompt and commands in JavaScript and used xterm.js to render the terminal.',
+        'When you run a command, the app writes text and ANSI escape sequences into the terminal. That’s how Markdown gets its colors and emphasis, and how replies scroll while your prompt stays in place.',
+        'Try `/work`, then press ↑ to recall it.'
+    ].join('\n\n')],
     ['waves', 'The shoreline combines four directional wave components. A numerical solver finds the wave number at each depth using ω² = gk tanh(kh). Group velocity and refraction determine shoaling. A depth-based breaker index controls foam intensity, and a five-octave fractal series shapes the coast. Every Braille cell encodes eight independently sampled points.'],
     ['about', 'Kenneth Sánchez · Senior Software Engineer\nKiro CLI at AWS · Bellevue, WA\nFocus: code analysis, developer tools, and semantic context for coding agents.'],
     ['projects', [...document.querySelectorAll('.project-grid article')].map(
@@ -25,8 +31,8 @@ const mapUrl = new URL('world.html', location.href).href;
 const resumeUrl = new URL('cv.html', location.href).href;
 commands.set('explore', '# Explore\n[Interactive career map](' + mapUrl + ')\n[Résumé](' + resumeUrl + ')');
 commands.set('resume', '[Read résumé, download PDF, or print](' + resumeUrl + ')');
-const menu = ['clear', 'commands', 'explore', 'projects', 'work'];
-commands.set('commands', '# Commands\n\n/clear     Clear conversation and history\n/commands  Show this list\n/explore   Open the interactive career map\n/projects  Browse open-source projects\n/work      Profile, career, skills, and open-source projects\n\nYou can also ask a question in plain language.\n\n## Editing\n\nShift+Enter adds a line. Enter sends.\nCtrl+A/E moves to line start/end. Ctrl+B/F moves one character.\nCtrl+P/N recalls previous/next history. Ctrl+D deletes forward.\nCtrl+W cuts a word. Ctrl+U/K cuts to line start/end. Ctrl+Y pastes the cut text.');
+const menu = ['clear', 'cli', 'commands', 'explore', 'projects', 'work'];
+commands.set('commands', '# Commands\n\n/clear     Clear conversation and history\n/cli       About this CLI\n/commands  Show this list\n/explore   Open the interactive career map\n/projects  Browse open-source projects\n/work      Profile, career, skills, and open-source projects\n\nYou can also ask a question in plain language.\n\n## Editing\n\nShift+Enter adds a line. Enter sends.\nCtrl+A/E moves to line start/end. Ctrl+B/F moves one character.\nCtrl+P/N recalls previous/next history. Ctrl+D deletes forward.\nCtrl+W cuts a word. Ctrl+U/K cuts to line start/end. Ctrl+Y pastes the cut text.');
 const markdownDemo = '# Kenneth Sánchez\n\nSenior Software Engineer on **Kiro CLI** at AWS.\n\n## Selected work\n- Created the Twinki terminal rendering engine.\n- Built the `/goal` and `/workflows` experiences.\n\n[Explore RobertoMCP on GitHub](https://github.com/kensave/roberto-mcp)';
 
 const portfolioOverview = 'The portfolio covers Kenneth’s career at AWS, Amazon, Microsoft, and Mobilize.Net. It highlights what he built for Kiro CLI, his work on Microsoft Edge, his technical skills, and open-source projects including RobertoMCP and agent-memory-rs.\n\nType `/work` for the details. You can also explore the interactive career map, download or print his résumé, and find his GitHub and LinkedIn profiles.';
