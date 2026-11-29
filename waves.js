@@ -196,9 +196,14 @@ function refresh() {
     if (visibleAndFocused()) { draw(); dirty = false; }
 }
 
+// Give the compositor and transcript priority during a gesture, including momentum.
+let resumeDrawingAt = 0;
+function deferWaveFrame() {
+    resumeDrawingAt = performance.now() + 120;
+}
 function tick(now) {
     if (!visibleAndFocused() || paused) return;
-    if (now + 0.5 >= nextFrame) {
+    if (now >= resumeDrawingAt && now + 0.5 >= nextFrame) {
         if (previousFrame !== undefined) time += Math.min(0.1, (now - previousFrame) / 1000);
         previousFrame = now;
         nextFrame = nextFrame ? Math.max(nextFrame + frameInterval, now + 1) : now + frameInterval;
@@ -220,6 +225,13 @@ function updateMotion() {
 }
 
 if (ctx) {
+    const terminal = document.getElementById('terminal-output');
+    terminal.addEventListener('keydown', deferWaveFrame, { passive: true });
+    terminal.addEventListener('input', deferWaveFrame, { passive: true });
+    document.addEventListener('scroll', deferWaveFrame, { capture: true, passive: true });
+    window.addEventListener('wheel', deferWaveFrame, { passive: true });
+    window.addEventListener('touchstart', deferWaveFrame, { passive: true });
+    window.addEventListener('touchmove', deferWaveFrame, { passive: true });
     new IntersectionObserver(([entry]) => { inView = entry.isIntersecting; updateMotion(); }).observe(canvas);
     new ResizeObserver(rebuild).observe(canvas);
     toggle.addEventListener('click', () => {

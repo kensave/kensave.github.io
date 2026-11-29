@@ -74,6 +74,8 @@ export function createScreen(host, dispatch, names, interrupt) {
     output.textarea.tabIndex = -1;
     output.textarea.setAttribute('aria-label', 'Terminal output');
     term.open(controls);
+    // This surface has no scrollback. Let wheel input scroll the page instead of recalling commands.
+    term.attachCustomWheelEventHandler(() => false);
     transcript.addEventListener('click', () => {
         if (!output.hasSelection()) term.focus();
     });
@@ -99,23 +101,13 @@ export function createScreen(host, dispatch, names, interrupt) {
     term.textarea.setAttribute('aria-controls', menu.id);
     term.textarea.setAttribute('aria-autocomplete', 'list');
     let selected = 0, dismissed = false, lastList = '', menuOpen = false, menuTop = 0;
-    let dividerCache = '', badgeStart = 0, badgeEnd = 0;
+    let dividerCache = '';
     function updateDivider() {
-        const { baseY, viewportY } = output.buffer.active;
-        const count = menuOpen ? 0 : baseY - viewportY;
-        const label = count ? ' ↓ ' + count + (count === 1 ? ' line' : ' lines') +
-            (term.cols < 22 ? ' ' : ' below ') : '';
-        const left = Math.floor((term.cols - label.length) / 2);
-        badgeStart = left;
-        badgeEnd = left + label.length;
-        const line = paint('34', '─'.repeat(left)) + (label ? paint('90', label) : '') +
-            paint('34', '─'.repeat(term.cols - badgeEnd));
+        const line = '─'.repeat(term.cols);
         if (line === dividerCache) return;
         dividerCache = line;
-        term.write(esc + '7' + at(term.rows - 2) + line + esc + '8');
+        term.write(esc + '7' + at(term.rows - 2) + paint('34', line) + esc + '8');
     }
-    output.onScroll(updateDivider);
-    output.onWriteParsed(updateDivider);
     let question;
     function ask(title, options) {
         return new Promise(resolve => {
@@ -188,13 +180,13 @@ export function createScreen(host, dispatch, names, interrupt) {
     }
     let caretOn = true;
     let blinkTimer;
-    function paintCaret() {
+    function caretCells() {
         const left = Math.max(0, cursor - term.cols + 5);
         const character = value[cursor] === '\n' ? '↵' : value[cursor] || ' ';
         const focused = document.activeElement === term.textarea && document.hasFocus();
         const glyph = focused && caretOn ? paint('7', character) : character;
         const position = at(term.rows, 3 + cursor - left);
-        term.write(position + glyph + position);
+        return position + glyph + position;
     }
     // Only the transcript scrolls inside xterm. Reveal the input by moving the page.
     const touchInput = matchMedia('(any-pointer: coarse)');
@@ -220,15 +212,24 @@ export function createScreen(host, dispatch, names, interrupt) {
     term.textarea.addEventListener('focus', revealPrompt);
     term.textarea.addEventListener('blur', () => document.body.style.removeProperty('--terminal-keyboard-inset'));
     controls.addEventListener('click', revealPrompt);
-    visual?.addEventListener('resize', revealPrompt);
-    window.addEventListener('resize', revealPrompt);
+    // The browser toolbar can also resize the visible viewport during a swipe.
+    // Ignore toolbar-sized changes. A keyboard can shrink either viewport.
+    let lastVisibleHeight = visual?.height ?? window.innerHeight;
+    (visual || window).addEventListener('resize', () => {
+        const height = visual?.height ?? window.innerHeight;
+        const opening = lastVisibleHeight - height > 100;
+        lastVisibleHeight = height;
+        const overlaid = window.innerHeight - height > 100;
+        if ((!visual || visual.scale === 1) && (opening || overlaid)) revealPrompt();
+        else document.body.style.removeProperty('--terminal-keyboard-inset');
+    });
 
-    function restartBlink() {
+    function restartBlink(repaint = true) {
         clearInterval(blinkTimer);
         caretOn = true;
-        paintCaret();
+        if (repaint) term.write(caretCells());
         if (!motion.matches && !document.hidden && document.hasFocus() && document.activeElement === term.textarea) {
-            blinkTimer = setInterval(() => { caretOn = !caretOn; paintCaret(); }, 550);
+            blinkTimer = setInterval(() => { caretOn = !caretOn; term.write(caretCells()); }, 550);
         }
     }
     for (const target of [term.textarea, window]) {
@@ -275,8 +276,7 @@ export function createScreen(host, dispatch, names, interrupt) {
         updateDivider();
         drawStatus();
         const visible = value.slice(left, left + term.cols - 4).join('').replace(/\n/g, '↵');
-        term.write(esc + '7' + at(term.rows) + erase + paint('1;36', '❯ ') + visible + esc + '8');
-        paintCaret();
+        term.write(at(term.rows) + erase + paint('1;36', '❯ ') + visible + caretCells());
     }
     function drawStatus() {
         const activity = pendingWrites && state === 'Ready' ? 'Streaming' : state;
@@ -361,7 +361,7 @@ export function createScreen(host, dispatch, names, interrupt) {
     }
     term.onData(data => {
         revealPrompt();
-        restartBlink();
+        restartBlink(false);
         const options = choices();
         if (options.length) {
             if (data === '\x1b[A' || data === '\x1b[B') {
@@ -411,17 +411,9 @@ export function createScreen(host, dispatch, names, interrupt) {
         footer();
     });
     host.addEventListener('pointerdown', event => {
+        if (!menuOpen) return;
         const rect = controls.querySelector('.xterm-screen').getBoundingClientRect();
         const row = 1 + Math.floor((event.clientY - rect.top) * term.rows / rect.height);
-        if (!menuOpen) {
-            const col = Math.floor((event.clientX - rect.left) * term.cols / rect.width);
-            if (row === term.rows - 2 && col >= badgeStart && col < badgeEnd) {
-                event.preventDefault();
-                output.scrollToBottom();
-                term.focus();
-            }
-            return;
-        }
         const options = choices();
         const index = Math.max(0, selected - 7) + row - menuTop;
         if (row >= menuTop && row <= output.rows && options[index]) {
@@ -439,7 +431,7 @@ export function createScreen(host, dispatch, names, interrupt) {
         if (event.key === 'Enter' && event.shiftKey) {
             if (event.type === 'keydown' && value.length < 2048) {
                 value.splice(cursor++, 0, '\n');
-                restartBlink();
+                restartBlink(false);
                 footer();
             }
             event.preventDefault();
