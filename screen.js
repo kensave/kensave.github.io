@@ -297,7 +297,7 @@ export function createScreen(host, dispatch, names, interrupt) {
         statusCache = key;
         const hints = question ? ['↑↓ choose · Enter confirm · Esc skip', 'Enter confirm · Esc skip', 'Enter confirm'] : menuOpen
             ? ['↑↓ choose · Tab fill · Enter run · Esc close', '↑↓ choose · Enter run', 'Enter run']
-            : ['/ commands · ↑ history · Shift+Enter newline', '/ commands   ↑ history', '/ commands'];
+            : ['/ commands · ↑ history', '/ commands'];
         // Reserve status space by viewport width so activity changes never move the shortcuts.
         const hint = hints.find(text => text.length <= term.cols - 20) || '';
         const hintCol = term.cols - hint.length;
