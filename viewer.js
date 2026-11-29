@@ -24,7 +24,7 @@ function route() {
     document.title = titles[view];
     if (active !== view && (active || view !== 'home')) {
         window.scrollTo(0,0);
-        const target = view === 'home' ? document.querySelector('.xterm-helper-textarea') : view === 'explore' ? views.explore.querySelector('iframe') : views[view];
+        const target = view === 'home' ? document.querySelector('.cli-controls .xterm-helper-textarea') : view === 'explore' ? views.explore.querySelector('iframe') : views[view];
         if (target) { if (view === 'resume') target.tabIndex = -1; target.focus({preventScroll:true}); }
         if (active && window.goatcounter?.count) {
             window.goatcounter.count({path:{home:'/',resume:'/cv.html',explore:'/world.html'}[view],title:document.title});

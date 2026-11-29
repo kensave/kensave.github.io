@@ -50,3 +50,24 @@ The typing harness sends a 25-character draft at 55 ms intervals. It timestamps 
 | desktop loading | 30.8 → 10.1 | 44.2 → 21.6 | 59.2 → 37.5 |
 | phone idle | 31 → 9.2 | 38.8 → 17 | 58.8 → 33 |
 | phone stream | 31.4 → 9.4 | 39.7 → 17.1 | 55.9 → 33.1 |
+
+## Leave-open typing regression
+
+This test leaves the animated welcome screen open in a focused Chrome tab for three real minutes at 4× CPU throttling. It measures the size of the terminal's live accessibility text and post-GC JS heap at one-minute intervals. At each interval, it times eight successive keydowns until the prompt DOM contains the correct draft. It does not submit the draft or load a model during the timed run.
+
+```sh
+BENCH_REF=ab6e53d node benchmarks/idle.cjs
+CHECK_IDLE=1 node benchmarks/idle.cjs
+PHONE=1 CHECK_IDLE=1 node benchmarks/idle.cjs
+```
+
+Use `SOAK_SECONDS` to extend the run. `CHECK_IDLE` checks that announcement text stays below 1,024 characters for this fixture and that a real reply is still exposed through the accessible transcript. The phone run uses a mobile Chrome viewport and synthetic keys. The heap measurement excludes native browser and GPU memory.
+
+Desktop results from the three-minute foreground run. Times label scheduled checkpoints. Each pair is published baseline → fix.
+
+| Checkpoint | Hidden live text (characters) | Median key → DOM (ms) | Slowest sampled key (ms) | Post-GC JS heap (MiB) |
+|---|---:|---:|---:|---:|
+| 0 min | 0 → 0 | 16.2 → 15.9 | 17.3 → 25.3 | 31.4 → 31.2 |
+| 1 min | 134,997 → 325 | 16.2 → 16.2 | 16.6 → 17 | 31.3 → 31.2 |
+| 2 min | 165,332 → 105 | 1,049.5 → 16 | 1,241.2 → 17.4 | 31.3 → 30.9 |
+| 3 min | 177,640 → 161 | 15.7 → 16.2 | 1,345.5 → 16.4 | 31.4 → 31 |

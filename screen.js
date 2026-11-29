@@ -46,6 +46,7 @@ function terminalTheme() {
 }
 
 export function createScreen(host, dispatch, names, interrupt) {
+    const motion = matchMedia('(prefers-reduced-motion: reduce)');
     const settings = {
         linkHandler: { activate(event, uri) {
             const url = new URL(uri, location.href);
@@ -54,7 +55,7 @@ export function createScreen(host, dispatch, names, interrupt) {
             window.open(url.href, '_blank', 'noopener,noreferrer');
         } },
         cols: 80, rows: 24, fontSize: 13, fontFamily: 'Menlo, Consolas, monospace',
-        convertEol: true, cursorBlink: true, screenReaderMode: true,
+        convertEol: true, cursorBlink: !motion.matches, cursorInactiveStyle: 'none', screenReaderMode: true,
         theme: terminalTheme()
     };
     const stage = document.createElement('div');
@@ -68,8 +69,11 @@ export function createScreen(host, dispatch, names, interrupt) {
 
     // xterm virtualizes the transcript and reflows wrapped lines on resize.
     // A separate input surface keeps the prompt independent of its viewport.
-    const output = new window.Terminal({ ...settings, rows: 21, scrollback: 5000, disableStdin: true });
+    const output = new window.Terminal({ ...settings, screenReaderMode: false, rows: 21, scrollback: 5000, disableStdin: true });
     const term = new window.Terminal({ ...settings, scrollback: 0 });
+    // The welcome art is decorative. Enable xterm's transcript accessibility
+    // when real output begins, so redraws never accumulate as announcements.
+    transcript.setAttribute('aria-hidden', 'true');
     output.open(transcript);
     output.textarea.tabIndex = -1;
     output.textarea.setAttribute('aria-label', 'Terminal output');
@@ -83,7 +87,8 @@ export function createScreen(host, dispatch, names, interrupt) {
         term.options.theme = output.options.theme = terminalTheme();
     });
     term.textarea.setAttribute('aria-label', 'Kenneth CLI command');
-    const motion = matchMedia('(prefers-reduced-motion: reduce)');
+    term.textarea.setAttribute('aria-describedby', 'terminal-intro');
+    motion.addEventListener('change', () => { term.options.cursorBlink = !motion.matches; });
     const at = (row, col = 1) => esc + '[' + row + ';' + col + 'H';
     const erase = esc + '[2K';
     const history = [];
@@ -178,16 +183,6 @@ export function createScreen(host, dispatch, names, interrupt) {
         const active = menu.children[selected];
         if (active) menu.scrollTop = Math.max(0, active.offsetTop - menu.clientHeight + active.offsetHeight);
     }
-    let caretOn = true;
-    let blinkTimer;
-    function caretCells() {
-        const left = Math.max(0, cursor - term.cols + 5);
-        const character = value[cursor] === '\n' ? '↵' : value[cursor] || ' ';
-        const focused = document.activeElement === term.textarea && document.hasFocus();
-        const glyph = focused && caretOn ? paint('7', character) : character;
-        const position = at(term.rows, 3 + cursor - left);
-        return position + glyph + position;
-    }
     // Only the transcript scrolls inside xterm. Reveal the input by moving the page.
     const touchInput = matchMedia('(any-pointer: coarse)');
     const visual = window.visualViewport;
@@ -224,46 +219,10 @@ export function createScreen(host, dispatch, names, interrupt) {
         else document.body.style.removeProperty('--terminal-keyboard-inset');
     });
 
-    function restartBlink(repaint = true) {
-        clearInterval(blinkTimer);
-        caretOn = true;
-        if (repaint) term.write(caretCells());
-        if (!motion.matches && !document.hidden && document.hasFocus() && document.activeElement === term.textarea) {
-            blinkTimer = setInterval(() => { caretOn = !caretOn; term.write(caretCells()); }, 550);
-        }
-    }
-    for (const target of [term.textarea, window]) {
-        target.addEventListener('focus', restartBlink);
-        target.addEventListener('blur', restartBlink);
-    }
-    document.addEventListener('visibilitychange', restartBlink);
-    motion.addEventListener('change', restartBlink);
-    let busy = false, shimmerLabel = '', shimmerTimer, shimmerStart = 0;
-    let statusCache = '';
-    function shimmerText(label) {
-        const [background, , , , foreground] = palette();
-        const channels = color => color.slice(1).match(/../g).map(hex => parseInt(hex, 16));
-        const base = channels(background);
-        const ink = channels(foreground);
-        const center = (Math.floor((performance.now() - shimmerStart) / 50) / 2) % (label.length + 3);
-        const shades = [0.90, 0.81, 0.72, 0.645, 0.57, 0.525, 0.48].map(weight => '38;2;' +
-            ink.map((channel, i) => Math.round(base[i] + (channel - base[i]) * weight)).join(';'));
-        return Array.from(label, (ch, i) => paint(shades[Math.min(6, 2 * Math.abs(i - center))], ch)).join('');
-    }
-    function paintShimmer() {
-        term.write(esc + '7' + at(term.rows - 1, 4) + shimmerText(shimmerLabel) + esc + '8');
-    }
+    let busy = false, shimmerLabel = '', statusCache = '';
     function syncShimmer() {
-        const animate = shimmerLabel && !motion.matches && !document.hidden && document.hasFocus();
-        if (animate && shimmerTimer === undefined) {
-            shimmerStart = performance.now();
-            paintShimmer();
-            shimmerTimer = setInterval(paintShimmer, 50);
-        } else if (!animate && shimmerTimer !== undefined) {
-            clearInterval(shimmerTimer);
-            shimmerTimer = undefined;
-            if (shimmerLabel) term.write(esc + '7' + at(term.rows - 1, 4) + paint('36', shimmerLabel) + esc + '8');
-        }
+        controls.classList.toggle('shimmer-active', Boolean(shimmerLabel) && !motion.matches &&
+            !document.hidden && document.hasFocus());
     }
     window.addEventListener('focus', syncShimmer);
     window.addEventListener('blur', syncShimmer);
@@ -276,7 +235,7 @@ export function createScreen(host, dispatch, names, interrupt) {
         updateDivider();
         drawStatus();
         const visible = value.slice(left, left + term.cols - 4).join('').replace(/\n/g, '↵');
-        term.write(at(term.rows) + erase + paint('1;36', '❯ ') + visible + caretCells());
+        term.write(at(term.rows) + erase + paint('1;36', '❯ ') + visible + at(term.rows, 3 + cursor - left));
     }
     function drawStatus() {
         const activity = pendingWrites && state === 'Ready' ? 'Streaming' : state;
@@ -293,24 +252,38 @@ export function createScreen(host, dispatch, names, interrupt) {
         const label = activity.length > available ? activity.slice(0, available - 1) + '…' : activity;
         const dot = paint(activity === 'Ready' ? '32' : '36', '●');
         shimmerLabel = busy || activity === 'Streaming' ? label : '';
-        const statusText = shimmerTimer !== undefined && shimmerLabel ? shimmerText(label) : paint('36', label);
+        if (shimmerLabel) {
+            const cellWidth = controls.querySelector('.xterm-screen').getBoundingClientRect().width / term.cols;
+            controls.style.setProperty('--shimmer-cell', cellWidth + 'px');
+            controls.style.setProperty('--shimmer-end', (3 + label.length) * cellWidth + 'px');
+            controls.style.setProperty('--shimmer-period', (label.length + 3) * 100 + 'ms');
+        }
+        const statusText = paint(shimmerLabel ? '37' : '36', label);
         term.write(esc + '7' +
             at(term.rows - 1) + erase + ' ' + dot + ' ' + statusText + (hint ? at(term.rows - 1, hintCol) + paint('90', hint) : '') + esc + '8');
         syncShimmer();
     }
-    function splash() {
-        const art = flag(frame);
-        const wide = term.cols >= 59;
+    let flagWritePending = false;
+    function splash(full = false) {
+        if (!full && flagWritePending) return;
         let out = esc + '7';
-        art.forEach((line, i) => { out += at(i + 2, 3) + line; });
-        const row = wide ? 4 : 12, col = wide ? 27 : 3;
-        out += at(row, col) + paint('1', 'Kenneth CLI') + at(row + 2, col) + 'Senior Software Engineer' +
-            at(row + 3, col) + paint('36', 'Kiro CLI · AWS') + at(row + 5, col) + 'Try ' + paint('33', '/work') + ' or ' + paint('33', '/commands');
-        output.write(out + esc + '8');
+        flag(frame).forEach((line, i) => { out += at(i + 2, 3) + line; });
+        if (full) {
+            const wide = term.cols >= 59;
+            const row = wide ? 4 : 12, col = wide ? 27 : 3;
+            out += at(row, col) + paint('1', 'Kenneth CLI') + at(row + 2, col) + 'Senior Software Engineer' +
+                at(row + 3, col) + paint('36', 'Kiro CLI · AWS') + at(row + 5, col) + 'Try ' + paint('33', '/work') + ' or ' + paint('33', '/commands');
+        }
+        flagWritePending = true;
+        output.write(out + esc + '8', () => { flagWritePending = false; });
     }
-    function resetView() {
-        output.write(reset + esc + '[?25l' + esc + '[2J' + at(1));
-        if (welcome) splash();
+    function resetView(enableTranscript = false) {
+        const clearScreen = reset + esc + '[?25l' + esc + '[2J' + at(1);
+        output.write(clearScreen, enableTranscript ? () => {
+            output.options.screenReaderMode = true;
+            transcript.removeAttribute('aria-hidden');
+        } : undefined);
+        if (welcome) splash(true);
         footer();
     }
     function append(text, immediate = false) {
@@ -339,7 +312,13 @@ export function createScreen(host, dispatch, names, interrupt) {
         if (!command.trim()) return;
         if (question) choose(0);
         dismissed = false; selected = 0;
-        if (welcome) { welcome = false; resetView(); }
+        if (welcome) {
+            welcome = false;
+            stopWelcomeAnimation();
+            term.textarea.removeAttribute('aria-describedby');
+            // Clear queued decorative frames before exposing actual command output.
+            resetView(true);
+        }
         if (history.at(-1) !== command) history.push(command);
         historyIndex = history.length;
         draft = '';
@@ -361,7 +340,6 @@ export function createScreen(host, dispatch, names, interrupt) {
     }
     term.onData(data => {
         revealPrompt();
-        restartBlink(false);
         const options = choices();
         if (options.length) {
             if (data === '\x1b[A' || data === '\x1b[B') {
@@ -431,7 +409,6 @@ export function createScreen(host, dispatch, names, interrupt) {
         if (event.key === 'Enter' && event.shiftKey) {
             if (event.type === 'keydown' && value.length < 2048) {
                 value.splice(cursor++, 0, '\n');
-                restartBlink(false);
                 footer();
             }
             event.preventDefault();
@@ -472,11 +449,32 @@ export function createScreen(host, dispatch, names, interrupt) {
     });
     new ResizeObserver(fitTerminal).observe(host);
     window.addEventListener('resize', fitTerminal);
-    const timer = setInterval(() => {
-        if (!welcome) { clearInterval(timer); return; }
-        if (!menuOpen && !motion.matches && !document.hidden && document.hasFocus()) { frame = performance.now() / 1000; splash(); }
-    }, 80);
-    term.write(esc + '[?25l');
+    let flagVisible = false, flagTimer;
+    function updateWelcomeAnimation() {
+        clearInterval(flagTimer);
+        if (welcome && flagVisible && !motion.matches && !document.hidden && document.hasFocus()) {
+            flagTimer = setInterval(() => {
+                if (!menuOpen) { frame = performance.now() / 1000; splash(); }
+            }, 80);
+        }
+    }
+    const flagObserver = new IntersectionObserver(([entry]) => {
+        flagVisible = entry.isIntersecting;
+        updateWelcomeAnimation();
+    });
+    flagObserver.observe(stage);
+    window.addEventListener('focus', updateWelcomeAnimation);
+    window.addEventListener('blur', updateWelcomeAnimation);
+    motion.addEventListener('change', updateWelcomeAnimation);
+    document.addEventListener('visibilitychange', updateWelcomeAnimation);
+    function stopWelcomeAnimation() {
+        clearInterval(flagTimer);
+        flagObserver.disconnect();
+        window.removeEventListener('focus', updateWelcomeAnimation);
+        window.removeEventListener('blur', updateWelcomeAnimation);
+        motion.removeEventListener('change', updateWelcomeAnimation);
+        document.removeEventListener('visibilitychange', updateWelcomeAnimation);
+    }
     resetView();
     if (!touchInput.matches && !location.hash && document.activeElement === document.body) {
         term.textarea.focus({ preventScroll: true });
