@@ -1,4 +1,4 @@
-import { createScreen } from './screen.js?v=editing-1';
+import { createScreen } from './screen.js?v=cancel-1';
 
 const roles = [...document.querySelectorAll('#resume-view .position')].map(position => {
     const team = position.querySelector('h3').textContent;
@@ -228,6 +228,7 @@ async function run(rawCommand) {
     } else {
         if (!modelPreference) {
             const choice = await screen.ask('Enable general chat?', ['Keep lightweight Q&A', 'Download model (~800 MB)']);
+            if (choice === -1) return;
             modelPreference = choice === 1 ? 'download' : 'lightweight';
             if (modelPreference === 'lightweight' || !canLoadChatModel()) {
                 writeLine(lightweightAnswer(query));

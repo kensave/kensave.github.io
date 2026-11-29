@@ -353,7 +353,7 @@ export function createScreen(host, dispatch, names, interrupt) {
                 await new Promise(done => output.write(chunk, done));
                 if (index < tokens.length && !document.hidden) await new Promise(requestAnimationFrame);
             }
-        }).finally(() => { if (--pendingWrites === 0) footer(); });
+        }).finally(() => { if (id === generation && --pendingWrites === 0) footer(); });
     }
     function execute(command) {
         if (!command.trim()) return;
@@ -374,7 +374,7 @@ export function createScreen(host, dispatch, names, interrupt) {
         footer();
     }
     function clear() {
-        generation++; interrupt();
+        generation++; pendingWrites = 0; interrupt();
         history.length = historyIndex = 0;
         killed = '';
         value = []; cursor = 0; draft = ''; dismissed = false; selected = 0; state = 'Ready';
@@ -388,6 +388,21 @@ export function createScreen(host, dispatch, names, interrupt) {
     }
     term.onData(data => {
         revealPrompt();
+        if (data === '\x03') {
+            const active = Boolean(question || busy || pendingWrites);
+            if (question) choose(-1);
+            generation++;
+            pendingWrites = 0;
+            interrupt();
+            value = []; cursor = 0; dismissed = false; selected = 0;
+            if (active) {
+                // A stopped stream may leave a hyperlink or a user-prompt background open.
+                output.write(esc + ']8;;' + esc + '\\' + reset + '\r\n' +
+                    paint('3;90', 'This turn was cancelled.') + '\r\n');
+            }
+            footer();
+            return;
+        }
         const options = choices();
         if (options.length) {
             if (data === '\x1b[A' || data === '\x1b[B') {
@@ -396,7 +411,7 @@ export function createScreen(host, dispatch, names, interrupt) {
             }
             if (question) {
                 if (data === '\r') choose(selected);
-                else if (data === '\x1b' || data === '\x03') choose(0);
+                else if (data === '\x1b') choose(0);
                 else if (data === '\t') { selected = (selected + 1) % options.length; footer(); }
                 return;
             }
@@ -410,7 +425,6 @@ export function createScreen(host, dispatch, names, interrupt) {
         selected = 0; dismissed = false;
         switch (data) {
             case '\r': execute(value.join('')); break;
-            case '\x03': generation++; interrupt(); value = []; cursor = 0; output.write(reset + '\r\n'); break;
             case '\x0c': clear(); break;
             case '\x7f': if (cursor) value.splice(--cursor, 1); break;
             case '\x1b[3~': value.splice(cursor, 1); break;
