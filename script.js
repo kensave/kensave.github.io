@@ -1,4 +1,4 @@
-import { createScreen } from './screen.js?v=footer-3';
+import { createScreen } from './screen.js?v=spacing-1';
 
 const roles = [...document.querySelectorAll('#resume-view .position')].map(position => {
     const team = position.querySelector('h3').textContent;

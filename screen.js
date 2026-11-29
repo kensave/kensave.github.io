@@ -339,13 +339,21 @@ export function createScreen(host, dispatch, names, interrupt) {
         if (welcome) splash(true);
         footer();
     }
-    function append(text, immediate = false) {
+    // Insert one empty row between turns, accounting for rows already written.
+    function turnGap() {
+        const buffer = output.buffer.active;
+        if (buffer.cursorX) return '\r\n\r\n';
+        const row = buffer.baseY + buffer.cursorY;
+        return row && buffer.getLine(row - 1)?.translateToString(true).trim() ? '\r\n' : '';
+    }
+    function append(text, immediate = false, startsTurn = false) {
         const id = generation;
         if (++pendingWrites === 1) footer();
         queue = queue.then(async () => {
             if (id !== generation) return;
             // Keep SGR and hyperlink sequences intact across frame boundaries.
             const tokens = text.match(/\x1b\][^\x1b]*\x1b\\|\x1b\[[\d;]*[mK]|[^\x1b]/gu) || [];
+            if (startsTurn) tokens.unshift(turnGap());
             tokens.push('\r\n');
             let index = 0;
             let last = performance.now() - 16;
@@ -403,8 +411,13 @@ export function createScreen(host, dispatch, names, interrupt) {
             value = []; cursor = 0; dismissed = false; selected = 0;
             if (active) {
                 // A stopped stream may leave a hyperlink or a user-prompt background open.
-                output.write(esc + ']8;;' + esc + '\\' + reset + '\r\n' +
-                    paint('3;90', 'This turn was cancelled.') + '\r\n');
+                const id = generation;
+                queue = queue.then(() => {
+                    if (generation !== id) return;
+                    const note = esc + ']8;;' + esc + '\\' + reset + turnGap() +
+                        paint('3;90', 'This turn was cancelled.') + '\r\n';
+                    return new Promise(done => output.write(note, done));
+                });
             }
             footer();
             return;
@@ -582,7 +595,7 @@ export function createScreen(host, dispatch, names, interrupt) {
             const prompt = paint('1;36', '❯ ') + markdown(clean(text).replace(/^\$ /, ''));
             const shaded = prompt.replaceAll(reset, reset + background)
                 .replaceAll('\n', esc + '[K\n');
-            append(background + shaded + esc + '[K' + reset + '\n', true);
+            append(background + shaded + esc + '[K' + reset + '\n', true, true);
         },
         link(label, url) { append(link(clean(label), clean(url))); }
     };
