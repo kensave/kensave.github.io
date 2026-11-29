@@ -281,6 +281,12 @@ export function createScreen(host, dispatch, names, interrupt) {
             const start = i === activeLine ? left : 0;
             const visible = Array.from(lines[i]).slice(start, start + term.cols - 4).join('');
             prompt += at(term.rows - count + 1 + i - first) + erase + paint('1;36', i ? '› ' : '❯ ') + visible;
+            if (i === first + count - 1 && (pendingWrites || busy || question)) {
+                const hint = term.cols >= 22 ? 'Ctrl+C to cancel' : 'Ctrl+C cancel';
+                const hintCol = term.cols - hint.length + 1;
+                // Keep the hint outside the editable text and clear it as soon as typing starts.
+                if (!value.length && hintCol > 3) prompt += at(term.rows, hintCol) + paint('3;90', hint);
+            }
         }
         term.write(prompt + at(term.rows - count + 1 + activeLine - first, 3 + column - left));
     }
@@ -291,7 +297,7 @@ export function createScreen(host, dispatch, names, interrupt) {
         statusCache = key;
         const hints = question ? ['↑↓ choose · Enter confirm · Esc skip', 'Enter confirm · Esc skip', 'Enter confirm'] : menuOpen
             ? ['↑↓ choose · Tab fill · Enter run · Esc close', '↑↓ choose · Enter run', 'Enter run']
-            : ['/ commands · ↑ history · Shift+Enter newline · Ctrl+C cancel', '/ commands   ↑ history', '/ commands'];
+            : ['/ commands · ↑ history · Shift+Enter newline', '/ commands   ↑ history', '/ commands'];
         // Reserve status space by viewport width so activity changes never move the shortcuts.
         const hint = hints.find(text => text.length <= term.cols - 20) || '';
         const hintCol = term.cols - hint.length;
@@ -565,8 +571,10 @@ export function createScreen(host, dispatch, names, interrupt) {
     return { execute, clear, ask, focus: () => term.focus(), setStatus(message, active = false) {
             state = clean(message);
             if (busy !== active) window.dispatchEvent(new CustomEvent('model-busy', { detail: active }));
+            const changed = busy !== active;
             busy = active;
-            drawStatus();
+            if (changed) footer();
+            else drawStatus();
         },
         print(text, command) {
             if (!command) { append(markdown(clean(text))); return; }
@@ -574,7 +582,7 @@ export function createScreen(host, dispatch, names, interrupt) {
             const prompt = paint('1;36', '❯ ') + markdown(clean(text).replace(/^\$ /, ''));
             const shaded = prompt.replaceAll(reset, reset + background)
                 .replaceAll('\n', esc + '[K\n');
-            append('\n' + background + shaded + esc + '[K' + reset + '\n', true);
+            append(background + shaded + esc + '[K' + reset + '\n', true);
         },
         link(label, url) { append(link(clean(label), clean(url))); }
     };
