@@ -16,7 +16,7 @@ function route() {
         else link.removeAttribute('aria-current');
     }
     if (view === 'explore') {
-        const src = 'career-world/map.html?v=focus-1' + (chapter ? '#' + encodeURIComponent(chapter) : '');
+        const src = 'career-world/map.html?v=theme-2' + (chapter ? '#' + encodeURIComponent(chapter) : '');
         let frame = views.explore.querySelector('iframe');
         if (!frame) { frame = document.createElement('iframe'); frame.title = 'Interactive career map'; views.explore.append(frame); }
         if (frame.getAttribute('src') !== src) frame.src = src;

@@ -5,8 +5,14 @@
     --surface-soft:color-mix(in srgb,var(--paper) 78%,white);
     --line:color-mix(in srgb,var(--ink) 24%,var(--paper));
     --green:var(--shell-bg); --accent:var(--shell-surface); --muted:color-mix(in srgb,var(--ink) 78%,var(--paper));
+    --world-stone:var(--shell-muted); --world-path:var(--shell-text);
+    --world-foliage:var(--shell-line); --world-glass:var(--shell-accent); --sage:var(--shell-accent);
     --font-serif:system-ui,sans-serif; --font-sans:system-ui,sans-serif;
 }
+.embedded .store-name { color:var(--shell-text); background:var(--shell-surface); border-color:var(--shell-muted); }
+.embedded .store-name:focus-visible { outline-color:var(--shell-accent); }
+.embedded .button.dark:hover:not(:disabled) { background:var(--shell-line); border-color:var(--shell-line); }
+.embedded dialog::backdrop { background:color-mix(in srgb,var(--shell-bg) 55%,transparent); }
 .embedded,.embedded body,.embedded main,.embedded .experience {height:100%;min-height:0;overflow:hidden}
 .embedded main.wrap {margin:0;width:100%}
 .embedded .experience {display:flex;flex-direction:column;background:transparent;border:0;border-radius:0}

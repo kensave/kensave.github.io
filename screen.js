@@ -120,6 +120,7 @@ export function createScreen(host, dispatch, names, interrupt) {
     const at = (row, col = 1) => esc + '[' + row + ';' + col + 'H';
     const erase = esc + '[2K';
     const history = [];
+    let killed = '', promptRows = 1;
     let historyIndex = 0, draft = '', value = [], cursor = 0;
     let state = 'Ready', welcome = true, frame = 0;
     let generation = 0, queue = Promise.resolve(), pendingWrites = 0;
@@ -139,7 +140,7 @@ export function createScreen(host, dispatch, names, interrupt) {
         const line = '─'.repeat(term.cols);
         if (line === dividerCache) return;
         dividerCache = line;
-        term.write(esc + '7' + at(term.rows - 2) + paint('34', line) + esc + '8');
+        term.write(esc + '7' + at(term.rows - promptRows - 1) + paint('34', line) + esc + '8');
     }
     let question;
     function ask(title, options) {
@@ -226,7 +227,7 @@ export function createScreen(host, dispatch, names, interrupt) {
             const inset = visual && visual.scale === 1 ? Math.max(0, window.innerHeight - visual.height) : 0;
             document.body.style.setProperty('--terminal-keyboard-inset', inset + 'px');
             const rect = controls.getBoundingClientRect();
-            const footerTop = rect.bottom - 3 * rect.height / term.rows;
+            const footerTop = rect.bottom - (promptRows + 2) * rect.height / term.rows;
             const delta = rect.bottom + 20 > bottom ? rect.bottom + 20 - bottom :
                 Math.min(0, footerTop - top - 12);
             if (Math.abs(delta) > 1) window.scrollBy({ top: delta, behavior: 'instant' });
@@ -257,13 +258,31 @@ export function createScreen(host, dispatch, names, interrupt) {
     document.addEventListener('visibilitychange', syncShimmer);
     motion.addEventListener('change', syncShimmer);
     function footer() {
-        const left = Math.max(0, cursor - term.cols + 5);
+        const lines = value.join('').split('\n');
+        const before = value.slice(0, cursor).join('').split('\n');
+        const activeLine = before.length - 1;
+        const column = Array.from(before.at(-1)).length;
+        const count = Math.min(lines.length, 4);
+        if (promptRows !== count || output.rows !== term.rows - count - 2) {
+            promptRows = count;
+            controls.dataset.promptRows = count;
+            output.resize(term.cols, term.rows - count - 2);
+            stage.style.setProperty('--transcript-height', (100 * output.rows / term.rows) + '%');
+            dividerCache = statusCache = lastList = '';
+        }
         const options = choices();
         showMenu(options);
         updateDivider();
         drawStatus();
-        const visible = value.slice(left, left + term.cols - 4).join('').replace(/\n/g, '↵');
-        term.write(at(term.rows) + erase + paint('1;36', '❯ ') + visible + at(term.rows, 3 + cursor - left));
+        const first = Math.max(0, Math.min(activeLine, lines.length - count));
+        const left = Math.max(0, column - term.cols + 5);
+        let prompt = '';
+        for (let i = first; i < first + count; i++) {
+            const start = i === activeLine ? left : 0;
+            const visible = Array.from(lines[i]).slice(start, start + term.cols - 4).join('');
+            prompt += at(term.rows - count + 1 + i - first) + erase + paint('1;36', i ? '› ' : '❯ ') + visible;
+        }
+        term.write(prompt + at(term.rows - count + 1 + activeLine - first, 3 + column - left));
     }
     function drawStatus() {
         const activity = pendingWrites && state === 'Ready' ? 'Streaming' : state;
@@ -272,7 +291,7 @@ export function createScreen(host, dispatch, names, interrupt) {
         statusCache = key;
         const hints = question ? ['↑↓ choose · Enter confirm · Esc skip', 'Enter confirm · Esc skip', 'Enter confirm'] : menuOpen
             ? ['↑↓ choose · Tab fill · Enter run · Esc close', '↑↓ choose · Enter run', 'Enter run']
-            : ['Type / for commands   ↑ history   Ctrl-C cancel', '/ commands   ↑ history', '/ commands'];
+            : ['/ commands · ↑ history · Shift+Enter newline · Ctrl+C cancel', '/ commands   ↑ history', '/ commands'];
         // Reserve status space by viewport width so activity changes never move the shortcuts.
         const hint = hints.find(text => text.length <= term.cols - 20) || '';
         const hintCol = term.cols - hint.length;
@@ -288,7 +307,7 @@ export function createScreen(host, dispatch, names, interrupt) {
         }
         const statusText = paint(shimmerLabel ? '37' : '36', label);
         term.write(esc + '7' +
-            at(term.rows - 1) + erase + ' ' + dot + ' ' + statusText + (hint ? at(term.rows - 1, hintCol) + paint('90', hint) : '') + esc + '8');
+            at(term.rows - promptRows) + erase + ' ' + dot + ' ' + statusText + (hint ? at(term.rows - promptRows, hintCol) + paint('90', hint) : '') + esc + '8');
         syncShimmer();
     }
     let flagWritePending = false;
@@ -357,6 +376,7 @@ export function createScreen(host, dispatch, names, interrupt) {
     function clear() {
         generation++; interrupt();
         history.length = historyIndex = 0;
+        killed = '';
         value = []; cursor = 0; draft = ''; dismissed = false; selected = 0; state = 'Ready';
         output.write(reset + esc + '[3J'); resetView();
     }
@@ -394,12 +414,33 @@ export function createScreen(host, dispatch, names, interrupt) {
             case '\x0c': clear(); break;
             case '\x7f': if (cursor) value.splice(--cursor, 1); break;
             case '\x1b[3~': value.splice(cursor, 1); break;
-            case '\x1b[D': cursor = Math.max(0, cursor - 1); break;
-            case '\x1b[C': cursor = Math.min(value.length, cursor + 1); break;
-            case '\x01': case '\x1b[H': cursor = 0; break;
-            case '\x05': case '\x1b[F': cursor = value.length; break;
-            case '\x1b[A': recall(-1); break;
-            case '\x1b[B': recall(1); break;
+            case '\x02': case '\x1b[D': cursor = Math.max(0, cursor - 1); break;
+            case '\x06': case '\x1b[C': cursor = Math.min(value.length, cursor + 1); break;
+            case '\x01': case '\x1b[H': while (cursor && value[cursor - 1] !== '\n') cursor--; break;
+            case '\x05': case '\x1b[F': while (cursor < value.length && value[cursor] !== '\n') cursor++; break;
+            case '\x04': value.splice(cursor, 1); break;
+            case '\x0b': {
+                let end = cursor;
+                while (end < value.length && value[end] !== '\n') end++;
+                killed = value.splice(cursor, Math.max(1, end - cursor)).join('');
+                break;
+            }
+            case '\x15': case '\x17': {
+                const end = cursor;
+                if (data === '\x17') {
+                    while (cursor && /\s/.test(value[cursor - 1])) cursor--;
+                    while (cursor && !/\s/.test(value[cursor - 1])) cursor--;
+                } else while (cursor && value[cursor - 1] !== '\n') cursor--;
+                killed = value.splice(cursor, end - cursor).join('');
+                break;
+            }
+            case '\x19': {
+                const chars = Array.from(killed).slice(0, 2048 - value.length);
+                value.splice(cursor, 0, ...chars); cursor += chars.length;
+                break;
+            }
+            case '\x10': case '\x1b[A': recall(-1); break;
+            case '\x0e': case '\x1b[B': recall(1); break;
             case '\t': {
                 const prefix = value.join('').toLowerCase();
                 const matches = names.filter(name => name.startsWith(prefix));
@@ -435,7 +476,7 @@ export function createScreen(host, dispatch, names, interrupt) {
             return false;
         }
         if (event.key === 'Enter' && event.shiftKey) {
-            if (event.type === 'keydown' && value.length < 2048) {
+            if (event.type === 'keydown' && !question && value.length < 2048) {
                 value.splice(cursor++, 0, '\n');
                 footer();
             }
@@ -460,7 +501,7 @@ export function createScreen(host, dispatch, names, interrupt) {
         if (cols === term.cols && rows === term.rows) return;
         lastList = dividerCache = '';
         term.resize(cols, rows);
-        output.resize(cols, rows - 3);
+        output.resize(cols, rows - promptRows - 2);
         stage.style.setProperty('--transcript-height', (100 * output.rows / rows) + '%');
         if (welcome) resetView();
         else footer();

@@ -94,7 +94,23 @@ async function boot(){try{
  handbrake.onpointerdown=e=>{handbrake.setPointerCapture(e.pointerId);held.add('brake');};handbrake.onpointerup=handbrake.onpointercancel=()=>held.delete('brake');
 
  document.getElementById('interact').onclick=enter;document.getElementById('android-wave').disabled=!player.wave;document.getElementById('android-wave').onclick=()=>player.wave?.();
- const events=new AbortController();window.addEventListener('keydown',e=>{if(currentView!=='3d'||!viewport.contains(document.activeElement)||dialog.open||['INPUT','TEXTAREA'].includes(e.target.tagName))return;const direction=keyMap[e.key]||keyMap[e.key.toLowerCase()];if(direction){e.preventDefault();held.add(direction);walkTarget=null;walkRoute=[];follow=true;}if(e.key.toLowerCase()==='e'&&!e.repeat){e.preventDefault();enter();}if(e.code==='Space'){e.preventDefault();if(traffic.driver())held.add('brake');else player.wave?.();}},{signal:events.signal});window.addEventListener('keyup',e=>held.delete(e.code==='Space'?'brake':keyMap[e.key]||keyMap[e.key.toLowerCase()]),{signal:events.signal});window.addEventListener('blur',()=>held.clear(),{signal:events.signal});
+ const events=new AbortController();
+ function applyWorldPalette(){
+    const css=getComputedStyle(document.documentElement);
+    const accent=css.getPropertyValue('--shell-accent').trim();
+    if(!accent)return;
+    const surface=css.getPropertyValue('--shell-surface').trim();
+    renderer.setClearColor(accent);
+    scene.fog.color.set(accent);
+    sun.color.set(accent).lerp(new T.Color(0xffffff),.65);
+    materials.dark.color.set(surface);
+    materials.light.color.set(accent);
+    materials.light.emissive.set(accent);
+    for(const ring of Object.values(rings))ring.material.color.set(accent);
+ }
+ applyWorldPalette();
+ window.addEventListener('worldpalettechange',applyWorldPalette,{signal:events.signal});
+ window.addEventListener('keydown',e=>{if(currentView!=='3d'||!viewport.contains(document.activeElement)||dialog.open||['INPUT','TEXTAREA'].includes(e.target.tagName))return;const direction=keyMap[e.key]||keyMap[e.key.toLowerCase()];if(direction){e.preventDefault();held.add(direction);walkTarget=null;walkRoute=[];follow=true;}if(e.key.toLowerCase()==='e'&&!e.repeat){e.preventDefault();enter();}if(e.code==='Space'){e.preventDefault();if(traffic.driver())held.add('brake');else player.wave?.();}},{signal:events.signal});window.addEventListener('keyup',e=>held.delete(e.code==='Space'?'brake':keyMap[e.key]||keyMap[e.key.toLowerCase()]),{signal:events.signal});window.addEventListener('blur',()=>held.clear(),{signal:events.signal});
  const stick={x:0,y:0};const joystick=mountJoystick(document.getElementById('joystick'),v=>{stick.x=v.x;stick.y=v.y;if(v.x||v.y){walkTarget=null;walkRoute=[];follow=true;}},()=>currentView==='3d'&&!dialog.open);dialog.addEventListener('close',()=>joystick.reset(),{signal:events.signal});
  canvas.addEventListener('pointerdown',()=>canvas.focus({preventScroll:true}),{signal:events.signal});canvas.addEventListener('contextmenu',e=>e.preventDefault(),{signal:events.signal});const ray=new T.Raycaster(),pointer=new T.Vector2();canvas.addEventListener('click',e=>{if(traffic.driver())return;const rect=canvas.getBoundingClientRect();pointer.set((e.clientX-rect.left)/rect.width*2-1,-(e.clientY-rect.top)/rect.height*2+1);ray.setFromCamera(pointer,camera);const hit=ray.intersectObjects(clickables.filter(o=>o.visible))[0];if(hit){select(hit.object.userData.project);return;}const point=ray.ray.intersectPlane(new T.Plane(new T.Vector3(0,1,0),0),new T.Vector3());if(point){walkRoute=planPath(avatar.position,clampPosition(point.x,point.z,obstacles,2.6),obstacles,2.7);walkTarget=walkRoute.shift()||null;follow=true;}},{signal:events.signal});
  const reduced=matchMedia('(prefers-reduced-motion: reduce)').matches;let previous=performance.now(),frame;function resize(){const w=viewport.clientWidth,h=viewport.clientHeight;renderer.setSize(w,h,false);camera.aspect=w/h;camera.updateProjectionMatrix();}const ro=new ResizeObserver(resize);ro.observe(viewport);resize();

@@ -1,14 +1,11 @@
-body[data-view="resume"] {
-    background: color-mix(in srgb, var(--accent) 14%, #e5e5e2);
-}
 .resume-wrap { width: min(100%, 54rem); margin: 1.25rem auto 3rem; }
 .cv-actions { display: flex; justify-content: flex-end; gap: .5rem; margin-bottom: .65rem; }
 .cv-actions > * {
-    color: #343b41; background: #ffffff70; border: 1px solid #b9bdbe;
+    color: var(--text); background: var(--surface); border: 1px solid var(--line);
     border-radius: .35rem; padding: .38rem .75rem; font: 500 .9rem/1.4 system-ui,sans-serif;
     cursor: pointer; text-decoration: none;
 }
-.cv-actions > *:hover { background: #fff; }
+.cv-actions > *:hover { background: var(--bg); }
 .resume {
     color-scheme: light; --text: #242625; --muted: #535852; --accent: #354953; --line: #d5d5cf;
     background: #fffefa; color: var(--text); border: 1px solid #d5d5cf; border-radius: 2px;

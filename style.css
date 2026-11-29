@@ -189,16 +189,16 @@ body { background: color-mix(in srgb, var(--accent) 87%, white); }
 .cli-transcript { position: absolute; inset: 0 0 auto; }
 .cli-controls { position: relative; clip-path: inset(var(--transcript-height, 87.5%) 0 0); }
 /* Shade the actual status cells without feeding animation frames to xterm's live region. */
-.cli-controls.shimmer-active .xterm-rows > div:nth-last-child(2) {
+:is(.cli-controls.shimmer-active:not([data-prompt-rows]), .cli-controls.shimmer-active[data-prompt-rows="1"]) .xterm-rows > div:nth-last-child(2),
+.cli-controls.shimmer-active[data-prompt-rows="2"] .xterm-rows > div:nth-last-child(3),
+.cli-controls.shimmer-active[data-prompt-rows="3"] .xterm-rows > div:nth-last-child(4),
+.cli-controls.shimmer-active[data-prompt-rows="4"] .xterm-rows > div:nth-last-child(5) {
     mask-image: linear-gradient(to right, black calc(3 * var(--shimmer-cell)),
         #0008 calc(3 * var(--shimmer-cell)) var(--shimmer-end), black var(--shimmer-end)),
         linear-gradient(to right, transparent, #000d, transparent);
     mask-size: 100% 100%, calc(5 * var(--shimmer-cell)) 100%;
     mask-repeat: no-repeat;
     animation: cli-shimmer var(--shimmer-period) linear infinite;
-}
-@media (prefers-reduced-motion: reduce) {
-    .cli-controls.shimmer-active .xterm-rows > div:nth-last-child(2) { mask-image: none; animation: none; }
 }
 @keyframes cli-shimmer {
     from { mask-position: 0 0, var(--shimmer-cell) 0; }

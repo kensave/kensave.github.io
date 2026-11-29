@@ -6,6 +6,7 @@ if (window.self !== window.top) {
         for (const key of ['bg','surface','accent','line','muted','text']) {
             style.setProperty('--shell-' + key, parentStyle.getPropertyValue('--' + key));
         }
+        window.dispatchEvent(new Event('worldpalettechange'));
     }
     syncTheme();
     parent.addEventListener('palettechange', syncTheme);
