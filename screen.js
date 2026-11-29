@@ -75,7 +75,8 @@ export function createScreen(host, dispatch, names, interrupt) {
     // when real output begins, so redraws never accumulate as announcements.
     transcript.setAttribute('aria-hidden', 'true');
     output.open(transcript);
-    // xterm normally accumulates pixel deltas before displaying the next row.
+    // Wheel events carry distance but no reliable mouse/trackpad identity.
+    let lastWheelTime = -Infinity, lastWheelDirection = 0, wheelPixels = 0;
     output.attachCustomWheelEventHandler(event => {
         if (event.ctrlKey || event.metaKey || event.shiftKey || !event.deltaY ||
             Math.abs(event.deltaX) > Math.abs(event.deltaY)) return false;
@@ -83,7 +84,22 @@ export function createScreen(host, dispatch, names, interrupt) {
         const buffer = output.buffer.active;
         if (direction < 0 ? buffer.viewportY > 0 : buffer.viewportY < buffer.baseY) {
             event.preventDefault();
-            output.scrollLines(direction);
+            const newGesture = direction !== lastWheelDirection || event.timeStamp - lastWheelTime > 80;
+            lastWheelTime = event.timeStamp;
+            lastWheelDirection = direction;
+            if (event.deltaMode !== WheelEvent.DOM_DELTA_PIXEL || newGesture) {
+                wheelPixels = 0;
+                output.scrollLines(direction);
+            } else {
+                const rowHeight = transcript.clientHeight / output.rows;
+                wheelPixels += Math.abs(event.deltaY);
+                if (rowHeight > 0 && wheelPixels >= rowHeight) {
+                    wheelPixels %= rowHeight;
+                    output.scrollLines(direction);
+                }
+            }
+        } else {
+            lastWheelDirection = 0;
         }
         return false;
     });
