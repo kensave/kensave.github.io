@@ -75,6 +75,18 @@ export function createScreen(host, dispatch, names, interrupt) {
     // when real output begins, so redraws never accumulate as announcements.
     transcript.setAttribute('aria-hidden', 'true');
     output.open(transcript);
+    // xterm normally accumulates pixel deltas before displaying the next row.
+    output.attachCustomWheelEventHandler(event => {
+        if (event.ctrlKey || event.metaKey || event.shiftKey || !event.deltaY ||
+            Math.abs(event.deltaX) > Math.abs(event.deltaY)) return false;
+        const direction = Math.sign(event.deltaY);
+        const buffer = output.buffer.active;
+        if (direction < 0 ? buffer.viewportY > 0 : buffer.viewportY < buffer.baseY) {
+            event.preventDefault();
+            output.scrollLines(direction);
+        }
+        return false;
+    });
     output.textarea.tabIndex = -1;
     output.textarea.setAttribute('aria-label', 'Terminal output');
     term.open(controls);
